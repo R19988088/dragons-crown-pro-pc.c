@@ -438,10 +438,10 @@ bool SetsLauncherLanguage(std::string_view game_language_key) {
 } // namespace
 
 std::string_view LauncherLanguageKey(const trg::SettingsStore& settings, std::string_view game_language_key) {
-    if (SetsLauncherLanguage(game_language_key)) {
-        return game_language_key;
-    }
-    return settings.Get(kLauncherLanguageKey) == kPortugueseBrazilKey ? kPortugueseBrazilKey : kEnglishKey;
+    // This build serves the launcher in Simplified Chinese whatever language the game runs in.
+    (void)settings;
+    (void)game_language_key;
+    return kSimplifiedChineseKey;
 }
 
 bool RememberLauncherLanguage(trg::SettingsStore& settings, std::string_view game_language_key) {

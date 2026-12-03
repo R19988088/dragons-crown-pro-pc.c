@@ -29,6 +29,7 @@
 #include "character_art.h"
 #include "controller_prompts.h"
 #include "game_patches.h"
+#include "launcher_font.h"
 #include "dcp_accent.h"
 #include "editor_page.h"
 #include "dcp_png.h"
@@ -441,7 +442,7 @@ public:
         safe_mode_installed_ = InstalledSafeMode(paths_.app0);
         Log("arachnophobia safe mode: %s installed", safe_mode_installed_ ? "on" : "off");
         placement_ = PlacementTracker(host_.Restored());
-        fonts_ = trg::LoadSystemFonts(trg::layout::kTextBody);
+        fonts_ = LoadLauncherFonts(trg::layout::kTextBody);
         if (LoadLauncherImage("header-art.png", header_art_image_)) {
             header_art_aspect_ = float(header_art_image_.width) / float(header_art_image_.height);
         }
@@ -2385,7 +2386,7 @@ DcpLauncherResult ExplainInWindow(const char* topic, const char* cause, const ch
         ShowNativeError(kPortTitle, FailureReport(topic, cause, advice));
         return DCP_LAUNCHER_BLOCKED;
     }
-    const trg::Fonts fonts = trg::LoadSystemFonts(18.0f);
+    const trg::Fonts fonts = LoadLauncherFonts(18.0f);
     const trg::Theme theme = LauncherTheme();
     ProblemDialog dialog;
     dialog.Show(cause, advice);

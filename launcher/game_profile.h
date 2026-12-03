@@ -26,6 +26,8 @@ struct PackageLayer {
 
 inline constexpr std::string_view kPortugueseBrazilKey = "brazilian_portuguese";
 inline constexpr std::string_view kEnglishKey = "english";
+// The launcher's own Simplified Chinese text; the game's text stays in its build's language.
+inline constexpr std::string_view kSimplifiedChineseKey = "zh";
 inline constexpr std::string_view kPortEnglish = "en"; // TextLanguage::translation of the port's English text
 inline constexpr std::string_view kPortPortugueseBrazil = "pt-BR";
 inline constexpr std::string_view kRussianKey = "russian";

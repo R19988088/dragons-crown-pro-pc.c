@@ -85,7 +85,7 @@ target_include_directories(dcp_startup_phase PUBLIC src)
 target_compile_options(dcp_startup_phase PRIVATE -Wall -Wextra -Werror)
 
 # The port's own text in Portuguese (Brazil), shared by the launcher and the in-game menus.
-add_library(dcp_ui_text STATIC launcher/localization/ui_text.cpp launcher/localization/pt_br_ui_text.cpp)
+add_library(dcp_ui_text STATIC launcher/localization/ui_text.cpp launcher/localization/pt_br_ui_text.cpp launcher/localization/zh_ui_text.cpp)
 target_include_directories(dcp_ui_text PUBLIC launcher src)
 set_target_properties(dcp_ui_text PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 

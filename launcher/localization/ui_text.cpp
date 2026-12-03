@@ -11,10 +11,12 @@ namespace dcp {
 namespace localization {
 
 extern const char kPtBrUiTextTsv[];
+extern const char kZhUiTextTsv[];
 
 namespace {
 
-std::atomic<bool> g_portuguese_brazil{false};
+// 0: English (the strings the launcher draws), 1: Portuguese (Brazil), 2: Simplified Chinese.
+std::atomic<int> g_language{0};
 
 bool DecodeUi(std::string_view escaped, std::string& out) {
     out.clear();
@@ -40,9 +42,13 @@ bool DecodeUi(std::string_view escaped, std::string& out) {
 
 } // namespace
 
-void SetActiveLanguage(std::string_view key) { g_portuguese_brazil = key == kPortugueseBrazilKey; }
+void SetActiveLanguage(std::string_view key) {
+    // The launcher ships in Simplified Chinese: only the game's own Portuguese (Brazil) choice keeps its table.
+    g_language = key == kPortugueseBrazilKey ? 1 : 2;
+}
 
-bool PortugueseBrazilSelected() { return g_portuguese_brazil; }
+bool PortugueseBrazilSelected() { return g_language == 1; }
+bool SimplifiedChineseSelected() { return g_language == 2; }
 
 UiTextTable ParseUiTextTable(std::string_view tsv) {
     UiTextTable table;
@@ -80,20 +86,14 @@ const UiTextTable& PortugueseBrazilUiText() {
     return table;
 }
 
+const UiTextTable& SimplifiedChineseUiText() {
+    static const UiTextTable table = ParseUiTextTable(kZhUiTextTsv);
+    return table;
+}
+
 } // namespace localization
 
 namespace {
-
-const std::unordered_map<std::string_view, const std::string*>& PortugueseBrazilIndex() {
-    static const auto index = [] {
-        std::unordered_map<std::string_view, const std::string*> map;
-        for (const localization::UiTextRow& row : localization::PortugueseBrazilUiText().rows) {
-            map.emplace(row.english, &row.text);
-        }
-        return map;
-    }();
-    return index;
-}
 
 struct ValueRow {
     std::string_view before, after;
@@ -102,58 +102,85 @@ struct ValueRow {
 
 constexpr std::string_view kValueMark = "%s";
 
-const std::vector<ValueRow>& PortugueseBrazilValueRows() {
-    static const auto rows = [] {
-        std::vector<ValueRow> found;
-        for (const localization::UiTextRow& row : localization::PortugueseBrazilUiText().rows) {
-            const std::string_view english = row.english, text = row.text;
-            const size_t at = english.find(kValueMark), text_at = text.find(kValueMark);
-            if (at != std::string_view::npos && at == english.rfind(kValueMark) && text_at != std::string_view::npos &&
-                text_at == text.rfind(kValueMark)) {
-                found.push_back({english.substr(0, at), english.substr(at + kValueMark.size()), text.substr(0, text_at),
-                                 text.substr(text_at + kValueMark.size())});
-            }
+struct LanguageData {
+    std::unordered_map<std::string_view, const std::string*> index;
+    std::vector<ValueRow> values;
+};
+
+LanguageData BuildLanguageData(const localization::UiTextTable& table) {
+    LanguageData data;
+    for (const localization::UiTextRow& row : table.rows) {
+        data.index.emplace(row.english, &row.text);
+    }
+    for (const localization::UiTextRow& row : table.rows) {
+        const std::string_view english = row.english, text = row.text;
+        const size_t at = english.find(kValueMark), text_at = text.find(kValueMark);
+        if (at != std::string_view::npos && at == english.rfind(kValueMark) && text_at != std::string_view::npos &&
+            text_at == text.rfind(kValueMark)) {
+            data.values.push_back({english.substr(0, at), english.substr(at + kValueMark.size()),
+                                   text.substr(0, text_at), text.substr(text_at + kValueMark.size())});
         }
-        // "Cannot write the update file %s." before "Cannot write %s.".
-        std::stable_sort(found.begin(), found.end(), [](const ValueRow& a, const ValueRow& b) {
-            return a.before.size() + a.after.size() > b.before.size() + b.after.size();
-        });
-        return found;
-    }();
-    return rows;
+    }
+    // "Cannot write the update file %s." before "Cannot write %s.".
+    std::stable_sort(data.values.begin(), data.values.end(), [](const ValueRow& a, const ValueRow& b) {
+        return a.before.size() + a.after.size() > b.before.size() + b.after.size();
+    });
+    return data;
+}
+
+const LanguageData& PortugueseData() {
+    static const LanguageData data = BuildLanguageData(localization::PortugueseBrazilUiText());
+    return data;
+}
+
+const LanguageData& ChineseData() {
+    static const LanguageData data = BuildLanguageData(localization::SimplifiedChineseUiText());
+    return data;
+}
+
+// The tables of the active language; null in English.
+const LanguageData* ActiveData() {
+    if (localization::PortugueseBrazilSelected()) {
+        return &PortugueseData();
+    }
+    if (localization::SimplifiedChineseSelected()) {
+        return &ChineseData();
+    }
+    return nullptr;
 }
 
 } // namespace
 
 const char* Tr(const char* english) {
-    if (english == nullptr || !localization::PortugueseBrazilSelected()) {
+    const LanguageData* data = english == nullptr ? nullptr : ActiveData();
+    if (data == nullptr) {
         return english;
     }
-    const auto& index = PortugueseBrazilIndex();
-    const auto found = index.find(english);
-    return found == index.end() ? english : found->second->c_str();
+    const auto found = data->index.find(english);
+    return found == data->index.end() ? english : found->second->c_str();
 }
 
 std::string Tr(const std::string& english) {
-    if (!localization::PortugueseBrazilSelected()) {
+    const LanguageData* data = ActiveData();
+    if (data == nullptr) {
         return english;
     }
-    const auto& index = PortugueseBrazilIndex();
-    const auto found = index.find(english);
-    return found == index.end() ? english : *found->second;
+    const auto found = data->index.find(english);
+    return found == data->index.end() ? english : *found->second;
 }
 
 std::string TrValue(const std::string& english) {
-    if (!localization::PortugueseBrazilSelected()) {
+    const LanguageData* data = ActiveData();
+    if (data == nullptr) {
         return english;
     }
-    const auto& index = PortugueseBrazilIndex();
-    if (const auto found = index.find(english); found != index.end()) {
+    if (const auto found = data->index.find(english); found != data->index.end()) {
         return *found->second;
     }
     const std::string_view text = english;
-    for (const ValueRow& row : PortugueseBrazilValueRows()) {
-        if (text.size() > row.before.size() + row.after.size() && text.starts_with(row.before) && text.ends_with(row.after)) {
+    for (const ValueRow& row : data->values) {
+        if (text.size() > row.before.size() + row.after.size() && text.starts_with(row.before) &&
+            text.ends_with(row.after)) {
             const std::string_view value = text.substr(row.before.size(), text.size() - row.before.size() - row.after.size());
             return std::string(row.text_before).append(value).append(row.text_after);
         }

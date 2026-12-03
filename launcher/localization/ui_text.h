@@ -1,4 +1,5 @@
-// The launcher's own text in Portuguese (Brazil), keyed by the English string the launcher draws.
+// The launcher's own text in Portuguese (Brazil) and Simplified Chinese, keyed by the English string the launcher
+// draws.
 #pragma once
 
 #include <string>
@@ -16,9 +17,11 @@ std::string TrValue(const std::string& english);
 
 namespace localization {
 
-// The language the launcher's own text is shown in, set from text_language at start and as the choice changes.
+// The language the launcher's own text is shown in. This build serves the launcher in Simplified Chinese: every key
+// but the game's Portuguese (Brazil) one selects Chinese.
 void SetActiveLanguage(std::string_view key);
 bool PortugueseBrazilSelected();
+bool SimplifiedChineseSelected();
 
 struct UiTextRow {
     std::string english;
@@ -34,6 +37,7 @@ struct UiTextTable {
 UiTextTable ParseUiTextTable(std::string_view tsv);
 
 const UiTextTable& PortugueseBrazilUiText();
+const UiTextTable& SimplifiedChineseUiText();
 
 } // namespace localization
 } // namespace dcp
