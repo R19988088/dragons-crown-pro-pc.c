@@ -44,6 +44,41 @@ $objcopy = Join-Path $bin 'llvm-objcopy.exe'
 $objdump = Join-Path $bin 'llvm-objdump.exe'
 $packagePrefix = 'mingw-w64-clang-x86_64-'
 
+# pacman's own queries start a Cygwin process that can stall here, so package questions are answered from the local
+# database it keeps: one folder per installed package with a desc and a files list.
+$script:PacmanDirs = @(Get-ChildItem -LiteralPath $pacmanDb -Directory)
+function Get-PacmanPackage([string]$Name) {
+    $pattern = '^' + [regex]::Escape($Name) + '-\d'
+    return $script:PacmanDirs | Where-Object { $_.Name -match $pattern } | Sort-Object Name | Select-Object -Last 1
+}
+function Get-PackageFileList($Dir) {
+    $path = Join-Path $Dir.FullName 'files'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return @() }
+    return Get-Content -LiteralPath $path
+}
+$script:DllOwnerIndex = $null
+function Get-DllOwnerIndex {
+    if ($script:DllOwnerIndex) { return $script:DllOwnerIndex }
+    $index = @{}
+    foreach ($dir in $script:PacmanDirs) {
+        $files = @(Get-PackageFileList $dir)
+        if ($files.Count -eq 0) { continue }
+        $name = $null
+        $want = $false
+        foreach ($line in Get-Content -LiteralPath (Join-Path $dir.FullName 'desc')) {
+            if ($line -eq '%NAME%') { $want = $true; continue }
+            if ($want) { $name = $line; break }
+            if ($line -match '^%') { $want = $false }
+        }
+        if (-not $name) { continue }
+        foreach ($line in $files) {
+            if ($line -like 'clang64/bin/*.dll') { $index[$line.ToLowerInvariant()] = $name }
+        }
+    }
+    $script:DllOwnerIndex = $index
+    return $index
+}
+
 # Licence texts of the code compiled into dragons_crown_pro.exe from this repository and its fetched dependencies.
 $BuiltInLicenses = [ordered]@{
     'shadPS4'       = 'gpu\shadps4\LICENSE'
@@ -67,14 +102,14 @@ $StaticPackages = @('fmt', 'boost', 'robin-map', 'vulkan-memory-allocator', 'vul
     'spirv-tools', 'vulkan-loader')
 # The packages whose DLLs may ship, each listed in packaging\licenses\THIRD-PARTY-LICENSES.txt. A DLL from any other
 # package stops the packaging until its licence has been reviewed and added there.
-$DllPackages = @('sdl3', 'freetype', 'libpng', 'zydis', 'xxhash', 'libc++', 'libwinpthread', 'zlib', 'bzip2',
-    'harfbuzz', 'brotli', 'graphite2', 'pcre2', 'glib2', 'gettext-runtime', 'libiconv')
+$DllPackages = @('sdl3', 'freetype', 'libpng', 'zydis', 'xxhash', 'libc++', 'libc++-runtime', 'libwinpthread', 'zlib',
+    'bzip2', 'harfbuzz', 'brotli', 'graphite2', 'pcre2', 'glib2', 'gettext-runtime', 'libiconv')
 # ANGLE's own files come from gpu\angle-runtime.txt: SDL loads them by name, so no import table leads to them.
 $AnglePin = Read-AnglePin
 $AngleLicence = 'licenses\angleproject\LICENSE'
 $AngleLicenceSha256 = ($AnglePin.Files | Where-Object { $_.Name -eq 'LICENSE' }).Sha256
 # The licence folders of what libGLESv2.dll has compiled in.
-$AngleLinkedLicences = @('spirv-tools', 'vulkan-loader', 'VulkanMemoryAllocator', 'xxhash')
+$AngleLinkedLicences = @('spirv-tools', 'vulkan-loader', 'vulkan-memory-allocator', 'xxhash')
 
 $RootFiles = @('dragons_crown_pro.exe', 'trg-updater.exe', 'README.txt', 'LICENSE.txt')
 $RecompManifest = 'recomplauncher.json'
@@ -112,18 +147,18 @@ function Add-AngleDlls($Found, [string]$AngleDir, [string]$Dir) {
 
 function Get-PackageInfo([string]$Short) {
     $name = $packagePrefix + $Short
-    $query = & $pacman -Q $name 2>$null
-    if ($LASTEXITCODE -ne 0) { Stop-Tool "MSYS2 package $name is not installed" }
-    $version = ($query -split ' ')[1]
+    $dir = Get-PacmanPackage $name
+    if (-not $dir) { Stop-Tool "MSYS2 package $name is not installed" }
+    $version = $dir.Name.Substring($name.Length + 1)
     $fields = @{}
     $key = $null
-    foreach ($line in Get-Content -LiteralPath (Join-Path $pacmanDb "$name-$version\desc")) {
+    foreach ($line in Get-Content -LiteralPath (Join-Path $dir.FullName 'desc')) {
         if ($line -match '^%(\w+)%$') { $key = $Matches[1]; $fields[$key] = @() }
         elseif ($line -and $key) { $fields[$key] += $line }
     }
     $base = if ($fields.ContainsKey('BASE')) { $fields['BASE'][0] } else { $name }
-    $licenses = @(& $pacman -Ql $name | ForEach-Object { ($_ -split ' ', 2)[1] } |
-        Where-Object { $_ -match '/share/licenses/.+[^/]$' })
+    $licenses = @(Get-PackageFileList $dir | Where-Object { $_ -match '^clang64/share/licenses/.+[^/]$' } |
+        ForEach-Object { '/' + $_ })
     return @{
         Short = $Short; Version = $version; License = ($fields['LICENSE'] -join ' ') -replace 'spdx:', ''
         Source = "https://mirror.msys2.org/mingw/sources/$base-$version.src.tar.zst"; Licenses = $licenses
@@ -286,9 +321,11 @@ $updaterDlls = Get-DllClosure $updater $bin $objdump
 foreach ($dllName in $updaterDlls.Keys) { if (-not $dlls.Contains($dllName)) { $dlls[$dllName] = $updaterDlls[$dllName] } }
 Add-AngleDlls $dlls $angleRuntime $bin
 $owners = [ordered]@{}
+$ownerIndex = Get-DllOwnerIndex
 foreach ($dll in $dlls.Values) {
-    $owner = & $pacman -Qqo $dll.Substring($msys.Length).Replace('\', '/') 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $owner) { Stop-Tool "No MSYS2 package owns $dll" }
+    $rel = $dll.Substring($msys.Length).TrimStart('\').Replace('\', '/')
+    $owner = $ownerIndex[$rel.ToLowerInvariant()]
+    if (-not $owner) { Stop-Tool "No MSYS2 package owns $dll (looked for $rel)" }
     $short = $owner.Substring($packagePrefix.Length)
     if ($DllPackages -notcontains $short) {
         Stop-Tool "$(Split-Path $dll -Leaf) comes from $owner, which is not in packaging\licenses\THIRD-PARTY-LICENSES.txt"
