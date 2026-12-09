@@ -220,7 +220,9 @@ static_assert(DCP_GPU_FEATURE_RENDER_RESOLUTION == DcpSettings::RenderResolution
               DCP_GPU_FEATURE_TRUE_ULTRAWIDE == DcpSettings::TrueUltrawide &&
               DCP_GPU_FEATURE_VOICE_LANGUAGE == DcpSettings::VoiceLanguage &&
               DCP_GPU_FEATURE_UNLOCK_GALLERY == DcpSettings::UnlockGallery &&
-              DCP_GPU_FEATURE_BOSS_BATTLE == DcpSettings::BossBattle);
+              DCP_GPU_FEATURE_BOSS_BATTLE == DcpSettings::BossBattle &&
+              DCP_GPU_FEATURE_ADVANCED_CAMERA == DcpSettings::AdvancedCamera &&
+              DCP_GPU_FEATURE_AI_COMPANION_COOKING == DcpSettings::AiCompanionCooking);
 
 extern "C" int dcpgpu_init(const DcpGpuConfig* config) {
     DcpSettings::Load(config->settings_file);
@@ -352,6 +354,19 @@ extern "C" int dcpgpu_controller_rumble(void) {
 
 extern "C" void dcpgpu_set_controller_rumble(int enabled) {
     DcpSettings::Get().controller_rumble = enabled != 0;
+}
+
+extern "C" void dcpgpu_set_feature(uint32_t feature, int available) {
+    if (available) DcpSettings::Get().features.fetch_or(feature);
+    else DcpSettings::Get().features.fetch_and(~feature);
+}
+
+extern "C" int dcpgpu_camera_mode(void) {
+    return DcpSettings::Get().camera_mode.load(std::memory_order_relaxed);
+}
+
+extern "C" int dcpgpu_camera_zoom(void) {
+    return DcpSettings::Get().camera_zoom.load(std::memory_order_relaxed);
 }
 
 extern "C" int dcpgpu_controller_exit_shortcut(void) {

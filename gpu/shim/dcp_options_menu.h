@@ -14,6 +14,7 @@
 
 #include <SDL3/SDL_scancode.h>
 
+#include "advanced_camera_settings.h"
 #include "dcp_comms.h"
 #include "dcp_graphics.h"
 #include "dcp_keys.h"
@@ -153,6 +154,18 @@ inline constexpr Choice kAspectRatios[] = {{"16:9", "16:9 Original"},
                                            {"32:9", "32:9 Super Ultrawide"},
                                            {"4:3", "4:3"},
                                            {"5:4", "5:4"}};
+inline constexpr Choice kCameraModes[] = {
+    {"original", "Original (Default)"}, {"stable", "Stable"}, {"follow_player", "Follow Player"}};
+inline constexpr Choice kCameraZooms[] = {{"dynamic", "Dynamic (Default)"}, {"50", "50%"},   {"75", "75%"},
+                                          {"85", "85%"},                    {"100", "100%"}, {"125", "125%"}};
+inline constexpr char kCameraModeHelp[] =
+    "Original keeps the game's camera. Stable smooths small camera movements and zoom changes. Follow Player keeps "
+    "the camera on your character, also online; with several players on this PC the screen stays shared. Scripted "
+    "scenes keep their own camera.";
+inline constexpr char kCameraZoomHelp[] =
+    "Dynamic keeps the game's automatic zoom. A percentage fixes the world's size against the game's single-player "
+    "view: lower values show more of the stage, higher values show characters larger. Small rooms and the stage's edges can hold "
+    "the view closer. The HUD does not change.";
 inline constexpr Choice kUpscaling[] = {{"0", "Off"}, {"1", "FSR 1"}};
 inline constexpr Choice kAntiAliasing[] = {{"0", "Off"}, {"1", "SMAA"}};
 inline constexpr Choice kDisplayModes[] = {{"windowed", "Windowed"}, {"borderless", "Borderless Fullscreen"}};
@@ -184,6 +197,8 @@ enum class Id {
     VSync,
     AspectRatio,
     TrueUltrawide,
+    CameraMode,
+    CameraZoom,
     Renderer,
     RenderResolution,
     Presentation,
@@ -209,6 +224,7 @@ enum class Id {
     EnableBossBattle,
     UnlockLabyrinth,
     UnlockUltimateTower,
+    AiCompanionCooking,
     TrophyNotifications,
     TrophyPosition,
     TrophyDuration,
@@ -240,6 +256,10 @@ inline constexpr Setting kSettings[] = {
      "Experimental. Expands gameplay beyond 16:9. Some scenes may show unintended background elements. Available with "
      "21:9 and 32:9.",
      Apply::Restart, kOffOn, DcpSettings::TrueUltrawide},
+    {Id::CameraMode, Page::Display, ADVANCED_CAMERA_MODE_KEY, "Camera Mode", kCameraModeHelp, Apply::Live, kCameraModes,
+     DcpSettings::AdvancedCamera},
+    {Id::CameraZoom, Page::Display, ADVANCED_CAMERA_ZOOM_KEY, "Camera Zoom", kCameraZoomHelp, Apply::Live, kCameraZooms,
+     DcpSettings::AdvancedCamera},
     {Id::Renderer, Page::Graphics, "renderer", "Renderer",
      kRendererHelp,
      Apply::Restart, kRenderers},
@@ -307,6 +327,8 @@ inline constexpr Setting kSettings[] = {
      "lead to the Tower of Mirages. Nothing is marked as cleared. A character on Ultimate stays on it when this is "
      "turned Off: change back to Normal at the Temple first.",
      Apply::Restart, kOffOn},
+    {Id::AiCompanionCooking, Page::Gameplay, "ai_companion_cooking", "AI Companion Cooking",
+     "Allow AI-controlled companions to prepare and serve food during cooking camps.", Apply::Live, kOffOn, DcpSettings::AiCompanionCooking},
     {Id::TrophyNotifications, Page::Trophies, "trophy_notifications", "Trophy Notifications",
      "Shows a notification with the trophy's icon, name and grade when you earn one.", Apply::Live, kOffOn},
     {Id::TrophyPosition, Page::Trophies, "trophy_notification_position", "Notification Position",
@@ -353,6 +375,8 @@ inline std::string Current(const DcpSettings::Values& v, Id id) {
     case Id::VSync: return flag(v.vsync);
     case Id::AspectRatio: return std::string(DcpGraphics::ParseAspectRatio(v.aspect_ratio).key);
     case Id::TrueUltrawide: return flag(v.true_ultrawide);
+    case Id::CameraMode: return advanced_camera_mode_key(v.camera_mode.load());
+    case Id::CameraZoom: return advanced_camera_zoom_key(v.camera_zoom.load());
     case Id::Renderer:
         return std::string(DcpRenderer::ChoiceKeys[size_t(std::clamp(v.renderer.load(), 0, int(DcpRenderer::ChoiceCount) - 1))]);
     case Id::RenderResolution: return std::string(DcpGraphics::ParseRenderResolution(v.render_resolution));
@@ -382,6 +406,7 @@ inline std::string Current(const DcpSettings::Values& v, Id id) {
     case Id::EnableBossBattle: return flag(v.enable_boss_battle);
     case Id::UnlockLabyrinth: return flag(v.unlock_labyrinth);
     case Id::UnlockUltimateTower: return flag(v.unlock_ultimate_tower);
+    case Id::AiCompanionCooking: return flag(v.ai_companion_cooking);
     case Id::TrophyNotifications: return flag(v.trophy_notifications);
     case Id::TrophyPosition:
         return std::string(dcp::trophies::notice::PositionKey(dcp::trophies::notice::Position(v.trophy_position.load())));
@@ -417,6 +442,13 @@ inline void ApplyLive(DcpSettings::Values& v, Id id, std::string_view value) {
     case Id::MousePointerMode: v.mouse_pointer_mode = std::max(dcp_pointer_mode_from_name(std::string(value).c_str()), 0); break;
     case Id::MouseSensitivity: v.mouse_sensitivity = dcp_pointer_sensitivity_normalize(std::atoi(std::string(value).c_str())); break;
     case Id::EnableBossBattle: v.enable_boss_battle = on; break;
+    case Id::AiCompanionCooking: v.ai_companion_cooking = on; break;
+    case Id::CameraMode:
+        v.camera_mode = advanced_camera_mode_or_default(advanced_camera_mode_from_key(std::string(value).c_str()));
+        break;
+    case Id::CameraZoom:
+        v.camera_zoom = advanced_camera_zoom_or_default(advanced_camera_zoom_from_key(std::string(value).c_str()));
+        break;
     case Id::TrophyNotifications:
     case Id::TrophyPosition:
     case Id::TrophyDuration:

@@ -89,7 +89,8 @@
   Builds and runs only the Vulkan compatibility and unified Renderer regression (dcp-vulkan-compat-tests: profiles, API
   negotiation, extension equivalents, fallback selection, synchronization2 conversion, render pass emulation, probe and
   Renderer row on synthetic devices; dcp-vulkan-compat-gpu-tests: headless execution of the render pass, legacy barrier
-  and descriptor set fallbacks and the float controls query on this machine's GPU, SKIPPED without one;
+  and descriptor set fallbacks, rect and quad lists through the generated tessellation shaders and the float
+  controls query on this machine's GPU, SKIPPED without one; dcp-issue84-tests: Adreno routes and draw diagnostics;
   dcp-renderer-selection-tests: every Renderer choice, Auto, migration of the retired vulkan_compatibility key; the GPU
   compatibility, pipeline cache, launcher startup, Options menu and launcher suites) and reports their result alone. No
   game, no window. The normal run includes the same tests.
@@ -125,12 +126,20 @@
   build-profiles group of dcp-launcher-tests), the headless Online page and session integrity hello, the Editor's English and
   Portuguese sheets, a compile of the changed production sources and the online-instance build table. No game file is
   needed. No game, no window, no link of the game.
+.PARAMETER AiCooking
+  Builds and runs only the AI Companion Cooking validation: dcp-ai-cooking-tests with every research image required (the
+  production planner, executor and hook handlers on simulated camps A, B and C with one to three companions, the native camp
+  lifecycle, register use, Online Play and assistance, the locator, installer and refusals on the six real executables and on
+  relocated fixtures for Asia/Hong Kong 1.02 and Europe 1.03), the recipe catalog against the local image, the eight-build
+  parity contract, a compile of the production sources with the build's flags and the same lane on Linux (WSL:
+  tools/build.sh --ai-cooking). The test executables are rebuilt first, never reused. Prints one row per build. No game,
+  no window, no link of the game.
 .PARAMETER VoiceLanguage
   Builds and runs the DCP-EBJ9GG combat and cooking regression, the feature locators, the supported-build parity suite
   and the build diagnostics. The same suites run under -Full. No game is started or linked.
 .DESCRIPTION
-  The default run is the current focus, K8R3M (issue #86, Kraken Damage Multiplier): the cheat tests with the Kraken damage group
-  (dcp-cheats-tests), the Kraken null mast fix (dcp-kraken-fix-tests) and the hook locators (dcp-feature-sites-tests). Every other
+  The default run is the current focus: the launcher language checks, the supported-build parity contract and the cheat tests
+  with the Damage Multiplier groups of issue #97 (Chimera) and issue #86 (Kraken) (dcp-cheats-tests). Every other
   group stays under -Full.
 
   Needs the build configured once by tools\build.ps1. The dependencies in gpu\deps.txt are refreshed as in build.ps1 when
@@ -177,7 +186,7 @@
   missing fails the run like one that fails.
 #>
 [CmdletBinding()]
-param([switch]$SkipLinux, [switch]$Full, [switch]$FullSequential, [switch]$BossBattleOnline, [switch]$BossBattleTelemetry, [switch]$Leaderboards, [switch]$EarlyStorySession, [switch]$LauncherRenderer, [switch]$HeadlessCli, [switch]$GameInstall, [switch]$EditorTranslation, [switch]$EditorRelease, [switch]$SavePage, [switch]$AppearanceStore, [switch]$CharacterIntegrity, [switch]$InventoryEditor, [switch]$GamescopePacing, [switch]$NativeHighRefreshRate, [switch]$VulkanCompatibility, [switch]$TouchscreenMode, [switch]$BuildParity, [switch]$VoiceLanguage, [switch]$WizardHoodStyle, [string]$WizardHoodBuildDir,
+param([switch]$SkipLinux, [switch]$Full, [switch]$FullSequential, [switch]$BossBattleOnline, [switch]$BossBattleTelemetry, [switch]$Leaderboards, [switch]$EarlyStorySession, [switch]$LauncherRenderer, [switch]$HeadlessCli, [switch]$GameInstall, [switch]$EditorTranslation, [switch]$EditorRelease, [switch]$SavePage, [switch]$AppearanceStore, [switch]$CharacterIntegrity, [switch]$InventoryEditor, [switch]$GamescopePacing, [switch]$NativeHighRefreshRate, [switch]$VulkanCompatibility, [switch]$TouchscreenMode, [switch]$BuildParity, [switch]$AiCooking, [switch]$VoiceLanguage, [switch]$WizardHoodStyle, [string]$WizardHoodBuildDir,
       [switch]$RecompLauncher, [string]$RecompLauncherBuildDir)
 
 $script:Clock = [Diagnostics.Stopwatch]::StartNew()
@@ -481,6 +490,14 @@ function Invoke-ExecutableIdentityParity {
     @{ Code = $r.Code; Lines = @($r.Lines) + @($r.Hidden); Hidden = @(); Skip = '' }
 }
 
+function Invoke-CookingRecipeTables {
+    $py = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $py) { return Skipped 'python is not installed' }
+    if (-not (Test-Path -LiteralPath (Join-Path $script:RepoRoot 'build\image\v1.03\boot.bin'))) { return Skipped 'no local CUSA10454 1.00 boot image' }
+    $r = Invoke-Native $py.Source @('-I', (Join-Path $script:RepoRoot 'tools\cooking_recipe_catalog.py'), '--check') $true $script:RepoRoot
+    @{ Code = $r.Code; Lines = @($r.Lines) + @($r.Hidden); Hidden = @(); Skip = '' }
+}
+
 function Invoke-PtBrLocalizationChecks {
     $py = Get-Command python -ErrorAction SilentlyContinue
     if (-not $py) { return Skipped 'python is not installed' }
@@ -495,7 +512,7 @@ function Invoke-PtBrLocalizationChecks {
 }
 
 $requiredSuites = 'dcp-build-parity-tests', 'dcp-boss-battle-tests', 'dcp-boss-battle-text-tests', 'dcp-boss-battle-menu-tests',
-                  'dcp-boss-battle-record-tests', 'dcp-boss-battle-telemetry-tests', 'dcp-boss-battle-online-tests', 'dcp-boss-battle-visitor-lifecycle-tests', 'dcp-boss-battle-handoff-tests', 'dcp-boss-battle-early-story-handoff-tests', 'dcp-skip-intro-tests', 'dcp-character-highlight-tests', 'dcp-gallery-unlock-tests', 'dcp-kraken-fix-tests', 'dcp-native-frames-tests', 'dcp-touch-absolute-tests', 'dcp-endgame-unlocks-tests', 'dcp-thread-lifecycle-tests',
+                  'dcp-boss-battle-record-tests', 'dcp-boss-battle-telemetry-tests', 'dcp-boss-battle-online-tests', 'dcp-boss-battle-visitor-lifecycle-tests', 'dcp-boss-battle-handoff-tests', 'dcp-boss-battle-early-story-handoff-tests', 'dcp-skip-intro-tests', 'dcp-character-highlight-tests', 'dcp-gallery-unlock-tests', 'dcp-kraken-fix-tests', 'dcp-party-pass-guard-tests', 'dcp-ai-cooking-tests', 'dcp-native-frames-tests', 'dcp-touch-absolute-tests', 'dcp-endgame-unlocks-tests', 'dcp-thread-lifecycle-tests',
                   'dcp-menu-buttons-tests', 'dcp-skip-offers-tests', 'dcp-exit-game-tests', 'dcp-feature-sites-tests', 'dcp-voice-tests',
                   'dcp-launcher-tests', 'dcp-launcher-startup-tests', 'dcp-korean-localization-tests', 'dcp-issue84-tests', 'dcp-item-attack-cap-tests',
                   'dcp-save-editor-tests', 'dcp-save-page-tests', 'dcp-inventory-editor-tests', 'dcp-character-override-tests',
@@ -524,6 +541,7 @@ $tests = @(
     (Test-Step 'Windows crash dump tests (dump path, session log pairing, collision, headless minidump write; no crash, no dialog)' 'dcp-crash-dump-tests'),
     (Test-Step 'cheat tests' 'dcp-cheats-tests' -Parity),
     (Test-Step 'Kraken crash fix tests (tentacle null mast: faulting sequence in every supported build, patch, null path, refusals)' 'dcp-kraken-fix-tests' -Parity),
+    (Test-Step 'Party pass guard tests (DCP-KGKAMF: local seat test sites in every local boot image, patch, missing-seat path, refusals)' 'dcp-party-pass-guard-tests' -Parity),
     (Test-Step 'Touchscreen mode tests (PS4 Touchpad default, PS Vita Direct Touch hook sites in every local boot image, mode, mapping, tap click, refusals)' 'dcp-touch-absolute-tests' -Parity -Capture),
     (Test-Step 'Voice Language tests (DCP-EBJ9GG: six-by-six party matrix, combat bank lifetime and cooking in both languages; issue #69: narrator, NPC and enemy routes)' 'dcp-voice-tests' -Parity -Capture),
     (Test-Step 'online System type hook tests' 'dcp-system-type-tests' -Parity),
@@ -534,6 +552,9 @@ $tests = @(
     (Test-Step 'Comms Wheel production send tests (one accepted send, one count)' 'dcp-comms-session-runtime-tests'),
     (Test-Step 'Discord Rich Presence tests (IPC frames, area lookup, activity, no Discord)' 'dcp-discord-tests'),
     (Test-Step 'True Ultrawide hook tests' 'dcp-ultrawide-tests' -Parity),
+    (Test-Step 'Advanced Camera tests (settings, fit, easing, set transform, pointer, shared world hooks)' 'dcp-advanced-camera-tests'),
+    (Test-Step 'AI Companion Cooking tests (native semantics, profile assignment, the six flows, planner, hook sites and virtual pad, verified builds)' 'dcp-ai-cooking-tests' -Parity),
+    (Test-Step 'Cooking recipe tables (src/ai_cooking_recipes.c against the local CUSA10454 1.00 image; skipped without Python or the image)' -Block { Invoke-CookingRecipeTables } -Capture -Key 'Cooking recipe tables'),
     (Test-Step 'True Ultrawide side area tests' 'dcp-ultrawide-sides-tests'),
     (Test-Step 'module history tests (crash report)' 'dcp-module-history-tests'),
     (Test-Step 'MOVBE, BMI1 and LZCNT tests' 'dcp-isa-tests' -Parity),
@@ -548,13 +569,14 @@ $tests = @(
     (Test-Step 'frame pacing tests (Frame rate setting, repeat cadence, limiter)' 'dcp-frame-pacing-tests' -Timing),
     (Test-Step 'native high refresh rate tests (frames per tick, interpolation, restore, once-per-tick NP and resets, ten-minute cadence, sites in every local boot image, telemetry with no variable)' 'dcp-native-frames-tests' -Parity -Capture -Quiet),
     (Test-Step 'copy pool tests (epoch accounting, stale epoch report, callback order)' 'dcp-copy-pool-tests' -Timing),
+    (Test-Step 'IRQ controller tests (concurrent first use of every interrupt, handler order, shared instance)' 'dcp-irq-controller-tests'),
     (Test-Step 'Options menu tests (chord, close gate, live and restart settings, dcp.ini, Online Play lock)' 'dcp-options-menu-tests'),
     (Test-Step 'Comms Wheel UI tests (input glue, layout, key binding)' 'dcp-comms-wheel-ui-tests'),
     (Test-Step 'AMD water workaround tests (vendor defaults, no hotkey)' 'dcp-amd-water-tests'),
     (Test-Step 'pipeline cache tests (seal, identity, warm-up mode, recovery, build gate)' 'dcp-pipeline-cache-tests'),
     (Test-Step 'GPU compatibility tests (interpolation route, integer fix, dynamic state, feedback loop, mixed samples)' 'dcp-gpu-compat-tests'),
     (Test-Step 'Vulkan compatibility tests (profiles, API negotiation, extension equivalents, fallbacks, synchronization2 conversion, render pass emulation, probe, launcher row)' 'dcp-vulkan-compat-tests'),
-    (Test-Step 'Vulkan compatibility GPU tests (headless render pass, legacy barrier and descriptor set fallbacks on this GPU; SKIPPED without one)' 'dcp-vulkan-compat-gpu-tests'),
+    (Test-Step 'Vulkan compatibility GPU tests (headless render pass, legacy barrier, descriptor set and rect/quad list tessellation fallbacks on this GPU; SKIPPED without one)' 'dcp-vulkan-compat-gpu-tests'),
     (Test-Step 'Issue #84 Adreno regression tests (feedback snapshot fallback, provoking pass break, static pipeline key audit, cache invalidation, diagnostics)' 'dcp-issue84-tests'),
     (Test-Step 'water diagnostics tests (AMD only, deduplication, cap)' 'dcp-water-diag-tests'),
     (Test-Step 'narrow water reader tests (16:10 skip, 16:9 and ultrawide untouched, signature)' 'dcp-narrow-water-reader-tests'),
@@ -634,7 +656,9 @@ $tests = @(
 )
 
 $defaultFocusName = 'K9F4LX issue #89 launcher language isolation'
-$defaultFocusSuites = @('dcp-launcher-tests', 'dcp-inventory-editor-tests', 'dcp-save-editor-tests', 'dcp-options-menu-tests', 'dcp-build-parity-tests')
+$defaultFocusSuites = @('dcp-launcher-tests', 'dcp-inventory-editor-tests', 'dcp-save-editor-tests', 'dcp-options-menu-tests', 'dcp-build-parity-tests', 'dcp-cheats-tests',
+                        'dcp-ai-cooking-tests')
+$aiCookingSuites = @('dcp-ai-cooking-tests', 'dcp-build-parity-tests')
 # The result line each focused selector must print: a selector that finds nothing to check (or prints nothing) is a failure.
 $defaultFocusGroups = [ordered]@{
     'dcp-launcher-tests launcher-language' = @('GROUP|launcher-language|PASS')
@@ -643,7 +667,7 @@ $defaultFocusGroups = [ordered]@{
     'launcher language production compile' = @('GROUP|launcher-language-compile|PASS')
     'dcp-build-parity-tests contract' = @('GROUP|parity-contract|PASS')
 }
-$useDefaultFocus = -not ($Full -or $BossBattleOnline -or $BossBattleTelemetry -or $Leaderboards -or $EarlyStorySession -or $LauncherRenderer -or $HeadlessCli -or $GameInstall -or $EditorTranslation -or $EditorRelease -or $SavePage -or $AppearanceStore -or $CharacterIntegrity -or $InventoryEditor -or $GamescopePacing -or $NativeHighRefreshRate -or $VulkanCompatibility -or $TouchscreenMode -or $BuildParity -or $VoiceLanguage)
+$useDefaultFocus = -not ($Full -or $BossBattleOnline -or $BossBattleTelemetry -or $Leaderboards -or $EarlyStorySession -or $LauncherRenderer -or $HeadlessCli -or $GameInstall -or $EditorTranslation -or $EditorRelease -or $SavePage -or $AppearanceStore -or $CharacterIntegrity -or $InventoryEditor -or $GamescopePacing -or $NativeHighRefreshRate -or $VulkanCompatibility -or $TouchscreenMode -or $BuildParity -or $AiCooking -or $VoiceLanguage)
 $voiceLanguageSuites = @('dcp-voice-tests', 'dcp-feature-sites-tests', 'dcp-build-parity-tests', 'dcp-build-diagnostics-tests')
 $bossBattleOnlineSuites = 'dcp-boss-battle-visitor-lifecycle-tests', 'dcp-boss-battle-handoff-tests', 'dcp-boss-battle-early-story-handoff-tests', 'dcp-boss-battle-online-tests', 'dcp-boss-battle-tests',
                           'dcp-boss-battle-menu-tests', 'dcp-early-story-tests', 'dcp-feature-sites-tests', 'dcp-build-parity-tests'
@@ -679,10 +703,10 @@ $gamescopePacingSuites = @('dcp-present-tests', 'dcp-frame-pacing-tests')
 $nativeHighRefreshRateSuites = @('dcp-native-frames-tests', 'dcp-frame-pacing-tests', 'dcp-present-tests', 'dcp-options-menu-tests',
                                  'dcp-launcher-tests', 'dcp-build-parity-tests')
 $vulkanCompatibilitySuites = @('dcp-vulkan-compat-tests', 'dcp-vulkan-compat-gpu-tests', 'dcp-renderer-selection-tests', 'dcp-gpu-compat-tests', 'dcp-pipeline-cache-tests',
-                               'dcp-launcher-startup-tests', 'dcp-options-menu-tests', 'dcp-launcher-tests')
+                               'dcp-issue84-tests', 'dcp-launcher-startup-tests', 'dcp-options-menu-tests', 'dcp-launcher-tests')
 $touchscreenModeSuites = @('dcp-touch-absolute-tests', 'dcp-touchscreen-steamos-tests', 'dcp-steam-deck-trackpad-tests', 'dcp-mouse-tests',
                            'dcp-launcher-tests', 'dcp-build-parity-tests', 'dcp-options-menu-tests')
-$buildParitySuites = @('dcp-build-parity-tests', 'dcp-feature-sites-tests', 'dcp-boss-battle-tests', 'dcp-item-attack-cap-tests', 'dcp-kraken-fix-tests',
+$buildParitySuites = @('dcp-build-parity-tests', 'dcp-feature-sites-tests', 'dcp-boss-battle-tests', 'dcp-item-attack-cap-tests', 'dcp-kraken-fix-tests', 'dcp-party-pass-guard-tests', 'dcp-ai-cooking-tests',
                        'dcp-skip-intro-tests', 'dcp-skip-offers-tests', 'dcp-gallery-unlock-tests', 'dcp-endgame-unlocks-tests', 'dcp-menu-buttons-tests',
                        'dcp-exit-game-tests', 'dcp-system-type-tests', 'dcp-build-diagnostics-tests', 'dcp-executable-identity-tests', 'dcp-options-menu-tests', 'dcp-launcher-tests',
                        'dcp-inventory-editor-tests', 'dcp-save-editor-tests', 'dcp-character-integrity-tests')
@@ -835,6 +859,19 @@ if ($VoiceLanguage) {
         ($tests | Where-Object { $_.Exe -in 'dcp-touchscreen-steamos-tests', 'dcp-steam-deck-trackpad-tests', 'dcp-mouse-tests', 'dcp-options-menu-tests' })
     )
     $requiredSuites = $touchscreenModeSuites
+} elseif ($AiCooking) {
+    $tests = @(
+        (Test-Step 'AI Companion Cooking (simulated camps, native hooks, every research image required, eight-build matrix)' 'dcp-ai-cooking-tests' -Capture `
+            -Key 'dcp-ai-cooking-tests' -Arguments @('--require-images'))
+        ($tests | Where-Object { $_.Key -eq 'Cooking recipe tables' })
+        (Test-Step 'supported-build parity contract (dcp-build-parity-tests contract: AI Companion Cooking offered and refused on all eight builds)' 'dcp-build-parity-tests' -Capture `
+            -Key 'dcp-build-parity-tests contract' -Arguments @('contract') -Nominal 90)
+        (Test-Step 'AI Companion Cooking production sources (object compile with the build flags, zero warnings, nothing linked)' -Script 'tests\touchscreen_compile_tests.ps1' -Capture `
+            -Key 'ai cooking production compile' -Arguments @('-BuildDir', $buildDir, '-Group', 'ai-cooking') -Nominal 60)
+        (Test-Step 'Linux AI Companion Cooking tests (WSL: tools/build.sh --ai-cooking; skipped with -SkipLinux or without WSL)' -Command { Get-LinuxBuildCommand '--ai-cooking' } `
+            -Key 'Linux AI Companion Cooking tests (WSL)' -Lane 'linux' -Nominal 300)
+    )
+    $requiredSuites = $aiCookingSuites
 } elseif ($BuildParity) {
     $grouped = 'dcp-launcher-tests', 'dcp-inventory-editor-tests', 'dcp-save-editor-tests'
     $tests = @(
@@ -868,6 +905,8 @@ if ($VoiceLanguage) {
         (Test-Step 'Appearance Editor colour names in the launcher language (dcp-save-editor-tests localization)' 'dcp-save-editor-tests' -Capture `
             -Key 'dcp-save-editor-tests localization' -Arguments @('localization'))
         ($tests | Where-Object { $_.Exe -eq 'dcp-options-menu-tests' })
+        ($tests | Where-Object { $_.Exe -eq 'dcp-cheats-tests' })
+        ($tests | Where-Object { $_.Exe -eq 'dcp-ai-cooking-tests' })
         (Test-Step 'launcher language production sources (object compile with the build flags, zero warnings, nothing linked)' -Script 'tests\touchscreen_compile_tests.ps1' -Capture `
             -Key 'launcher language production compile' -Arguments @('-BuildDir', $buildDir, '-Group', 'launcher-language') -Nominal 60)
         (Test-Step 'supported-build parity contract (dcp-build-parity-tests contract: every build-dependent feature of all eight builds on synthetic executables, no game files)' 'dcp-build-parity-tests' -Capture `
@@ -881,8 +920,11 @@ Write-Step 'Building the focused tests'
 if ($tests.Exe -contains 'dcp-launcher-tests') {
     Remove-Item -LiteralPath (Join-Path $buildDir 'bin\dcp-launcher-tests.exe') -Force -ErrorAction SilentlyContinue
 }
-if ($VoiceLanguage) { & ninja -C $buildDir @voiceLanguageSuites } elseif ($BossBattleOnline) { & ninja -C $buildDir @bossBattleOnlineSuites } elseif ($BossBattleTelemetry) { & ninja -C $buildDir @bossBattleTelemetrySuites } elseif ($Leaderboards) { & ninja -C $buildDir @leaderboardsSuites } elseif ($EarlyStorySession) { & ninja -C $buildDir @earlyStorySessionSuites } elseif ($LauncherRenderer) { & ninja -C $buildDir @launcherRendererSuites } elseif ($HeadlessCli) { & ninja -C $buildDir @headlessCliSuites } elseif ($GameInstall) { & ninja -C $buildDir dcp-game-install-tests dcp-executable-identity-tests launcher/CMakeFiles/dcp_launcher.dir/launcher.cpp.obj } elseif ($EditorTranslation) { & ninja -C $buildDir @editorTranslationSuites } elseif ($EditorRelease) { & ninja -C $buildDir @editorReleaseSuites } elseif ($SavePage) { & ninja -C $buildDir @savePageSuites } elseif ($AppearanceStore) { & ninja -C $buildDir @appearanceStoreSuites } elseif ($CharacterIntegrity) { & ninja -C $buildDir @characterIntegritySuites } elseif ($InventoryEditor) { & ninja -C $buildDir @inventoryEditorSuites } elseif ($GamescopePacing) { & ninja -C $buildDir @gamescopePacingSuites } elseif ($NativeHighRefreshRate) { & ninja -C $buildDir @nativeHighRefreshRateSuites } elseif ($VulkanCompatibility) { & ninja -C $buildDir @vulkanCompatibilitySuites } elseif ($TouchscreenMode) { & ninja -C $buildDir @touchscreenModeSuites } elseif ($BuildParity) { & ninja -C $buildDir @buildParitySuites } elseif ($useDefaultFocus) { & ninja -C $buildDir @defaultFocusSuites } else {
-& ninja -C $buildDir dcp-memory-windows-tests dcp-launcher-tests dcp-launcher-startup-tests dcp-korean-localization-tests dcp-save-editor-tests dcp-save-page-tests dcp-inventory-editor-tests dcp-character-override-tests dcp-character-integrity-tests dcp-test-progress-tests dcp-runtime-overlay-tests dcp-appearance-online-tests dcp-discord-tests dcp-build-diagnostics-tests dcp-executable-identity-tests dcp-game-install-tests dcp-build-parity-tests dcp-default-message-tests dcp-feature-sites-tests dcp-trophy-tests dcp-trophy-notice-tests dcp-incident-tests dcp-incident-upload-tests dcp-crash-dump-tests dcp-cheats-tests dcp-kraken-fix-tests dcp-text-tests dcp-tiling-tests dcp-renderer-selection-tests dcp-opengl-backend-tests dcp-opengl-perf-tests dcp-cursor-tests dcp-mouse-tests dcp-touchscreen-steamos-tests dcp-touch-absolute-tests dcp-steam-deck-trackpad-tests dcp-window-tests dcp-sdl-compat-tests dcp-present-tests dcp-frame-pacing-tests dcp-native-frames-tests dcp-copy-pool-tests dcp-options-menu-tests dcp-comms-wheel-ui-tests dcp-amd-water-tests dcp-pipeline-cache-tests dcp-gpu-compat-tests dcp-vulkan-compat-tests dcp-vulkan-compat-gpu-tests dcp-issue84-tests dcp-water-diag-tests dcp-narrow-water-reader-tests dcp-savedata-tests dcp-voice-tests dcp-system-type-tests dcp-party-tests dcp-thread-lifecycle-tests dcp-comms-tests dcp-comms-session-tests dcp-comms-session-runtime-tests dcp-ultrawide-tests dcp-ultrawide-sides-tests dcp-isa-tests dcp-module-history-tests dcp-update-tests dcp-update-network-tests dcp-update-helper-tests dcp-log-tests dcp-net-tests dcp-online-hle-tests dcp-online-builds-tests dcp-skip-offers-tests dcp-item-attack-cap-tests dcp-skip-intro-tests dcp-character-highlight-tests dcp-gallery-unlock-tests dcp-endgame-unlocks-tests dcp-boss-battle-tests dcp-boss-battle-text-tests dcp-boss-battle-record-tests dcp-boss-battle-telemetry-tests dcp-leaderboard-tests dcp-boss-battle-menu-tests dcp-boss-battle-online-tests dcp-boss-battle-visitor-lifecycle-tests dcp-boss-battle-handoff-tests dcp-boss-battle-early-story-handoff-tests dcp-early-story-tests dcp-menu-buttons-tests dcp-exit-game-tests dcp-title-layout-tests dcp-rtc-tests dcp-simulate-crash-tests
+if ($AiCooking) {
+    foreach ($suite in $aiCookingSuites) { Remove-Item -LiteralPath (Join-Path $buildDir "bin\$suite.exe") -Force -ErrorAction SilentlyContinue }
+}
+if ($VoiceLanguage) { & ninja -C $buildDir @voiceLanguageSuites } elseif ($BossBattleOnline) { & ninja -C $buildDir @bossBattleOnlineSuites } elseif ($BossBattleTelemetry) { & ninja -C $buildDir @bossBattleTelemetrySuites } elseif ($Leaderboards) { & ninja -C $buildDir @leaderboardsSuites } elseif ($EarlyStorySession) { & ninja -C $buildDir @earlyStorySessionSuites } elseif ($LauncherRenderer) { & ninja -C $buildDir @launcherRendererSuites } elseif ($HeadlessCli) { & ninja -C $buildDir @headlessCliSuites } elseif ($GameInstall) { & ninja -C $buildDir dcp-game-install-tests dcp-executable-identity-tests launcher/CMakeFiles/dcp_launcher.dir/launcher.cpp.obj } elseif ($EditorTranslation) { & ninja -C $buildDir @editorTranslationSuites } elseif ($EditorRelease) { & ninja -C $buildDir @editorReleaseSuites } elseif ($SavePage) { & ninja -C $buildDir @savePageSuites } elseif ($AppearanceStore) { & ninja -C $buildDir @appearanceStoreSuites } elseif ($CharacterIntegrity) { & ninja -C $buildDir @characterIntegritySuites } elseif ($InventoryEditor) { & ninja -C $buildDir @inventoryEditorSuites } elseif ($GamescopePacing) { & ninja -C $buildDir @gamescopePacingSuites } elseif ($NativeHighRefreshRate) { & ninja -C $buildDir @nativeHighRefreshRateSuites } elseif ($VulkanCompatibility) { & ninja -C $buildDir @vulkanCompatibilitySuites } elseif ($TouchscreenMode) { & ninja -C $buildDir @touchscreenModeSuites } elseif ($BuildParity) { & ninja -C $buildDir @buildParitySuites } elseif ($AiCooking) { & ninja -C $buildDir -j 4 @aiCookingSuites } elseif ($useDefaultFocus) { & ninja -C $buildDir @defaultFocusSuites } else {
+& ninja -C $buildDir dcp-memory-windows-tests dcp-launcher-tests dcp-launcher-startup-tests dcp-korean-localization-tests dcp-save-editor-tests dcp-save-page-tests dcp-inventory-editor-tests dcp-character-override-tests dcp-character-integrity-tests dcp-test-progress-tests dcp-runtime-overlay-tests dcp-appearance-online-tests dcp-discord-tests dcp-build-diagnostics-tests dcp-executable-identity-tests dcp-game-install-tests dcp-build-parity-tests dcp-default-message-tests dcp-feature-sites-tests dcp-trophy-tests dcp-trophy-notice-tests dcp-incident-tests dcp-incident-upload-tests dcp-crash-dump-tests dcp-cheats-tests dcp-kraken-fix-tests dcp-party-pass-guard-tests dcp-text-tests dcp-tiling-tests dcp-renderer-selection-tests dcp-opengl-backend-tests dcp-opengl-perf-tests dcp-cursor-tests dcp-mouse-tests dcp-touchscreen-steamos-tests dcp-touch-absolute-tests dcp-steam-deck-trackpad-tests dcp-window-tests dcp-sdl-compat-tests dcp-present-tests dcp-frame-pacing-tests dcp-native-frames-tests dcp-copy-pool-tests dcp-irq-controller-tests dcp-options-menu-tests dcp-comms-wheel-ui-tests dcp-amd-water-tests dcp-pipeline-cache-tests dcp-gpu-compat-tests dcp-vulkan-compat-tests dcp-vulkan-compat-gpu-tests dcp-issue84-tests dcp-water-diag-tests dcp-narrow-water-reader-tests dcp-savedata-tests dcp-voice-tests dcp-system-type-tests dcp-party-tests dcp-thread-lifecycle-tests dcp-comms-tests dcp-comms-session-tests dcp-comms-session-runtime-tests dcp-ultrawide-tests dcp-advanced-camera-tests dcp-ai-cooking-tests dcp-ultrawide-sides-tests dcp-isa-tests dcp-module-history-tests dcp-update-tests dcp-update-network-tests dcp-update-helper-tests dcp-log-tests dcp-net-tests dcp-online-hle-tests dcp-online-builds-tests dcp-skip-offers-tests dcp-item-attack-cap-tests dcp-skip-intro-tests dcp-character-highlight-tests dcp-gallery-unlock-tests dcp-endgame-unlocks-tests dcp-boss-battle-tests dcp-boss-battle-text-tests dcp-boss-battle-record-tests dcp-boss-battle-telemetry-tests dcp-leaderboard-tests dcp-boss-battle-menu-tests dcp-boss-battle-online-tests dcp-boss-battle-visitor-lifecycle-tests dcp-boss-battle-handoff-tests dcp-boss-battle-early-story-handoff-tests dcp-early-story-tests dcp-menu-buttons-tests dcp-exit-game-tests dcp-title-layout-tests dcp-rtc-tests dcp-simulate-crash-tests
 }
 if ($LASTEXITCODE -ne 0) { Stop-Tool 'Test build failed' }
 foreach ($test in $tests) {
@@ -1154,6 +1196,52 @@ if ($BuildParity) {
         exit 1
     }
     Write-Host 'Build parity tests passed.' -ForegroundColor Green
+    exit 0
+}
+if ($AiCooking) {
+    $aiCookingGroups = [ordered]@{
+        'dcp-build-parity-tests contract' = 'GROUP|parity-contract|PASS'
+        'ai cooking production compile' = 'GROUP|ai-cooking-compile|PASS'
+    }
+    foreach ($key in $aiCookingGroups.Keys) {
+        if (-not (@($captured[$key]) | Where-Object { "$_".StartsWith($aiCookingGroups[$key]) })) {
+            Write-Host "FAIL: $key did not print $($aiCookingGroups[$key])" -ForegroundColor Red
+            if (-not $failed.Contains($key)) { $failed.Add($key); $exitCodes[$key] = 1 }
+        }
+    }
+    $cookingLines = @($captured['dcp-ai-cooking-tests'])
+    Write-Host ''
+    Write-Host 'AI Companion Cooking, simulated camps (production code on modelled camp states, not gameplay):' -ForegroundColor Cyan
+    foreach ($row in @($cookingLines | Where-Object { "$_" -like 'AI-COOKING-SESSION|*' } | ForEach-Object { ,"$_".Split('|') })) {
+        Write-Host ("  {0}, {1}: {2} ({3}, {4})" -f $row[1], $row[2], $row[6], $row[3], $row[4]) -ForegroundColor $(if ($row[6] -eq 'PASS') { 'Green' } else { 'Red' })
+    }
+    Write-Host ''
+    Write-Host 'AI Companion Cooking by build (hooks | recipe tables | simulated camp | evidence | signatures | checks | failures):' -ForegroundColor Cyan
+    $matrix = @($cookingLines | Where-Object { "$_" -like 'AI-COOKING-MATRIX|CUSA*' } | ForEach-Object { ,"$_".Split('|') })
+    foreach ($game in 'CUSA10454-1.00', 'CUSA10454-1.01', 'CUSA07001-1.00', 'CUSA07001-1.02', 'CUSA07001-1.03', 'CUSA10209-1.00', 'CUSA10209-1.02', 'CUSA10487-1.03') {
+        $row = $matrix | Where-Object { $_[1] -eq $game } | Select-Object -First 1
+        if (-not $row) {
+            Write-Host "  ${game}: MISSING (no result)" -ForegroundColor Red
+            if (-not $failed.Contains('dcp-ai-cooking-tests')) { $failed.Add('dcp-ai-cooking-tests') }
+            continue
+        }
+        $pass = $row[2] -eq 'PASS' -and $row[3] -eq 'PASS' -and $row[4] -eq 'PASS' -and $row[8] -eq '0'
+        Write-Host ("  {0}: {1} | {2} | {3} | {4} | {5} | {6} | {7}" -f $row[1], $row[2], $row[3], $row[4], $row[5], $row[6], $row[7], $row[8]) `
+            -ForegroundColor $(if ($pass) { 'Green' } else { 'Red' })
+        if (-not $pass -and -not $failed.Contains('dcp-ai-cooking-tests')) { $failed.Add('dcp-ai-cooking-tests') }
+    }
+    $total = @($cookingLines | Where-Object { "$_" -like 'AI Cooking tests: *' }) | Select-Object -Last 1
+    if ($total) { Write-Host "  $total" } else { Write-Host '  FAIL: no check total was printed' -ForegroundColor Red; if (-not $failed.Contains('dcp-ai-cooking-tests')) { $failed.Add('dcp-ai-cooking-tests') } }
+    foreach ($name in 'Cooking recipe tables', 'Linux AI Companion Cooking tests (WSL)') {
+        if ($skipped.ContainsKey($name)) { Write-Host "  ${name}: SKIPPED ($($skipped[$name]))" -ForegroundColor Yellow }
+    }
+    Write-Host ''
+    Write-Host ('AI Companion Cooking: {0} PASS, {1} FAIL' -f ($tests.Count - $failed.Count), $failed.Count) -ForegroundColor Cyan
+    if ($failed.Count -gt 0) {
+        Write-Host ('FAILED: ' + ($failed -join ', ')) -ForegroundColor Red
+        exit 1
+    }
+    Write-Host 'AI Companion Cooking tests passed.' -ForegroundColor Green
     exit 0
 }
 if ($GamescopePacing) {

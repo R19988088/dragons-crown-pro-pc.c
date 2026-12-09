@@ -64,6 +64,33 @@ Vulkan level the Renderer setting names (with Renderer on OpenGL or Direct3D 11 
 forces those fallbacks on the 1.2 and 1.1 profiles even where the extension exists. `tests/vulkan_compat_gpu_tests.cpp`
 runs the fallbacks headless on the machine's GPU; `tools/test.ps1 -VulkanCompatibility` runs it with the other suites.
 
+### Rect and quad lists
+
+Vulkan has no rect or quad list, and the game uses both: an effect sprite drawn through an offscreen group first clears
+its rectangle with a quad list, and screen copies use rect lists. The renderer draws them as patches through generated
+tessellation shaders (`shader_recompiler/backend/spirv/emit_spirv_quad_rect.cpp`): the control shader completes a
+rectangle's fourth corner, and the evaluation shader gives each corner of the quad domain its control point. It picks
+that point by comparing `gl_TessCoord` with 0.5. The upstream code truncated it, so a tessellator that puts a corner at
+0.99999 instead of 1.0 selected the wrong point, and one of the quad's two triangles collapsed. A clear then covered half
+its rectangle, and the rest kept the previous effect. The generated shaders are stored in the pipeline cache, so the
+change raised the pipeline key version, and caches from earlier versions are rebuilt once. OpenGL and Direct3D 11
+complete these lists in a geometry or vertex stage and never use tessellation. `tests/vulkan_compat_gpu_tests.cpp`
+draws a quad list and a rect list through the generated shaders on the machine's GPU and checks every pixel and corner.
+On a GPU whose corners are exact, the comparison gives the same result as truncation. That this was the flashing
+triangles of Issue #84 (Qualcomm Adreno X2-45) is not yet confirmed on that hardware.
+
+### Qualcomm draw diagnostics
+
+On a Qualcomm GPU (vendor `0x5143`), or with `DCP_ISSUE84_DIAG=1`, the log starts with `Issue84 diag: active ...`
+(including tessellation and geometry support). It then has up to 32 unique `Issue84 diag [<category>]` draws (feedback
+loops, snapshots, interpolation gaps, provoking vertex, flat blending, rect and quad lists) and up to five
+`Issue84 summary` lines, at frames 300, 1200, 4800, 19200 and 76800 (or after 100000 draws if frames are not counted).
+A summary has the draws seen (direct, indirect, indexed, classified, unclassified), primitive types, tessellation draws
+and pipelines, unique pipelines, blending, snapshots, feedback hazards, interpolation use, pipelines whose depth or
+colour format fell back, and the route (interpolation, static pipeline state, vertex input, feedback loop). The
+startup `Host: process x86-64, native ARM64 (x86-64 emulation)` line tells a Windows on Arm (or translated Linux) machine
+from an x86-64 one; its `CPU:` line then names the translator's virtual processor.
+
 ## Presentation
 
 Every frame, on the GPU command thread: the game's display buffer, at the render resolution, goes through **SMAA 1x**
@@ -87,6 +114,24 @@ it, are untouched.
 Swapchain recreation (a window resize, F11, a display mode or VSync change) waits for the device under the queue submission
 lock, because the GPU command thread keeps submitting meanwhile. The overlay's redraw of the last frame takes that frame
 out of the free queue while it shows it, so the GPU thread can neither draw into it nor recreate it at a new window size.
+
+**Presentation frame pool corruption at the first guest draw (DCP-F83A26).** Logs 523, 594 and 698 (and 321 earlier) each ended with
+`CheckFreeQueueFrame`: the three presentation frames cycled correctly on the present thread, then the first
+`GetRenderFrame` from the GPU command thread popped `0` or `0x2` from the free queue. Every access to the queue is under
+`free_mutex` and every frame pushed in the recorded history was valid, so the queue was overwritten from outside. In all three
+the crash follows the first shader compile of the game (`Float32 denorm flushing is not supported`). The race that is
+verified in code: `Platform::IrqController` (`core/platform.h`) looked up and inserted its per-interrupt contexts in an
+`unordered_map` without a lock, from the guest threads (`RegisterOnce` in `sceVideoOutSubmitEopFlip`, `Register` and
+`Unregister` for event queues) and the GPU threads (`Signal` for GfxEop, GfxFlip, GpuIdle and every compute pipe), which meet
+for the first time when the first frame is drawn; its `Singleton` instance was also created on first use without
+synchronization. Concurrent first-time insertions corrupt the table and the heap behind it. A headless test with
+ThreadSanitizer reproduces the table's corruption (31 reported races, then a segmentation fault inside the hash table) and
+passes with the fix. That this race wrote the values found in the free queue is **not proven**; it is the only unsynchronized
+mutation of shared state on the first-draw path that was found, and the three logs match its timing. The controller now owns
+a fixed array of contexts built at construction (no thread ever inserts), its instance is a function-local static, and
+`Presenter::vo_buffers_addr`, appended by the guest while the GPU thread searches it, has its own mutex.
+`tests/irq_controller_tests.cpp` (`dcp-irq-controller-tests`) covers it. The free queue itself, its lock and its
+diagnostic are unchanged: if the same `Presenter diagnostic` line appears again, the cause is elsewhere.
 
 ## OpenGL renderer (experimental)
 
@@ -209,6 +254,66 @@ match stays off on its own and the log line says which:
   move only their outer corners, pieces taller than wide (end caps) move whole; everything clear of the edges (title
   plates, ornaments, menus, the fade's crest, text) and every y is left as it is. Each written polygon is remembered, so
   it is never extended twice whatever the animation's matrix, and a reloaded model is extended again.
+
+## Advanced Camera
+
+`camera_mode` (Original, Stable, Follow Player) and `camera_zoom` (Dynamic, 50%, 75%, 85%, 100%, 125%) in `dcp.ini`;
+both default to Original and Dynamic, where nothing changes. The Options menu (F1, Display page) switches both while
+playing. Code: `src/advanced_camera.c`, sharing True Ultrawide's camera view and frame commit hooks
+(`src/ultrawide_hooks.c`).
+
+**The game's camera.** Each simulation tick the camera task (CUSA10454 1.00 `0x11890`) builds its view rectangle
+(`0x10ac0`) and then the view of every stage layer's pass (`0x110b0`). The rectangle starts at 812 × 456 world units
+divided by the zoom at `+0xc4`, grows to contain the region rectangle at `+0x88` (the floor-to-ceiling height of the
+corridor at the camera's x, in 16:9), is shifted inside it and inside the region's limits (`+0xe4/+0xe8`, eased), and
+its centre is written back truncated to whole units. The centre and the zoom come from the camera controller (vtable
+`0xaffd40`), a host-replicated object: its gameplay state measures the party's horizontal spread and asks for a zoom of
+649.6 / max(300, spread), capped at the area's zoom cap `+0xc8`; the host posts its target and zoom as messages every time
+they change, and every peer's follow step moves the centre towards them. The instability players see comes from these
+systems together: every move of a party member changes the spread and so the zoom, the corridor height changes the
+rectangle while walking, the centre steps by whole units, and online the client follows the host's messages. The view
+rectangle and the game's own pass bank are also read by gameplay (map queries with a 50-unit margin, the on-screen test
+`0x149c0` of many AI routines, the shared-camera clamp that keeps players inside the view), so none of them is changed.
+
+**What Advanced Camera changes.** Only the frame commit's copy of each main-view world pass, the copy the render
+workers draw: its view, view-projection, world-to-window and window-to-world matrices move by the presented centre's
+offset times the layer's parallax (`+0x348`; stage layer i draws in pass i + 1, passes `0x2a` and `0x23` at 1) and scale
+about the screen centre. Screen passes (HUD, menus, dialogue, fades, the port's overlays) are untouched, so their size and
+place stay. The fairy pointer's draw position (a hook at the read of its converted position, found by signature on every
+build) moves with the same mapping, so the hand stays over what it points at; picking stays the game's.
+
+- **Original**: the game's centre. **Stable**: the game's centre and zoom through a per-tick filter with a small dead zone
+  (2.5% of the width, 4% of the height, 3% of the zoom with Dynamic), easing and a bounded lag; centres are not truncated.
+  **Follow Player**: the centre of the one character this PC controls (Character Highlight's seat ownership: owner local
+  and, past slot 0, not the AI) at the native follow point (x, y + z), with a vertical dead zone, eased like Stable. No
+  live local character (dead, spectating, loading) or several local players on one screen: the game's shared centre.
+- **Zoom**: Dynamic keeps the game's zoom. A percentage fixes the view height at 456 / zoom cap (the area's single-player
+  framing, which the game itself shows a lone player) divided by the percentage, so 100% is the game's own framing with
+  the automatic zoom-out removed and 50% shows twice the width and height.
+- **Constraints**, every tick after the target: never wider than the stage (`+0xec/+0xf0`, the whole stage's extent, so
+  a combat lock does not hold it; the region's limits when the stage has none) and never past its ends; vertically the
+  game's own rule for its rectangle: centred on the region when taller, kept inside otherwise. With a closer view than
+  the game's the local players stay inside it when they fit.
+- **Suspended**, the game's own view drawn: Original + Dynamic; no main view (title, menus, loading); a stage of one view
+  (town facility pictures, the Inn, illustrated scenes); and, eased quickly, while the camera controller's override mask
+  (`+0xaf8` bits 0-2: a script's or a boss's target or zoom) is set. A jump of the game's camera (more than half a view,
+  a zoom change of more than 35%, another stage) starts the presented camera again at its target.
+
+**True Ultrawide.** Both run in the same two hooks, in a fixed order: at the view build the camera is read; at the first
+pass of each commit Advanced Camera settles its transform and True Ultrawide its windows around the presented centre and
+width; for each pass the world move comes first and True Ultrawide's clip-space window second. Zoom acts on the world
+scale and True Ultrawide on the canvas width, so neither is applied twice. True Ultrawide's one-screen pictures are
+fixed screens for both.
+
+**Native frames.** The camera is decided once per simulation tick; the render thread's extra frames interpolate the
+moved parts in screen space as before, and its camera-cut test sees the presented matrices, so a jump is not smeared.
+
+**Limitations.** Objects the game culls because they are outside its own view (map records past the 50-unit margin)
+can appear late at the edges of a wider or offset view. A view wider than the region's art (the corridor's art above or
+below, far background layers) can show their ends at 50% in some stages. World-space indicators drawn in screen passes
+from the game's view, absolute touch (PS Vita Direct Touch) and the game's Absolute cursor modes keep the game's framing.
+Fixed zoom changes the reach of the camera but not the movement limits: players are still held inside the game's own
+view. Local co-op keeps one shared screen.
 
 ## Texture filtering
 

@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 
+#include "advanced_camera_settings.h"
 #include "dcp_cheats.h"
 #include "game_profile.h"
 #include "trg/settings.h"
@@ -32,6 +33,11 @@ inline constexpr char kAspectRatioKey[] = "aspect_ratio";
 inline constexpr char kDefaultAspectRatio[] = "16:9";
 // Widens the scene's horizontal view (Hor+) for the aspect ratios wider than 16:9 (dcp_true_ultrawide_scale).
 inline constexpr char kTrueUltrawideKey[] = "true_ultrawide";
+// Advanced Camera (src/advanced_camera_settings.h): changed live by the Options menu too.
+inline constexpr char kCameraModeKey[] = "camera_mode";
+inline constexpr char kCameraZoomKey[] = "camera_zoom";
+static_assert(std::string_view(kCameraModeKey) == ADVANCED_CAMERA_MODE_KEY &&
+              std::string_view(kCameraZoomKey) == ADVANCED_CAMERA_ZOOM_KEY);
 inline constexpr char kGraphicsCardKey[] = "graphics_card";
 // Which renderer and Vulkan level run the game (gpu/shim/dcp_renderer.h, the same keys); read when the game starts.
 inline constexpr char kRendererKey[] = "renderer";
@@ -80,6 +86,8 @@ inline constexpr char kTutorialSkipOfferKey[] = "tutorial_skip_offer";
 inline constexpr char kUnlockGalleryKey[] = "unlock_gallery";
 // The Boss Battle row of the Dragon's Haven Inn menu (src/boss_battle.h); Off by default.
 inline constexpr char kEnableBossBattleKey[] = "enable_boss_battle";
+// AI companions cook at the camp (src/ai_cooking.h); Off by default.
+inline constexpr char kAiCompanionCookingKey[] = "ai_companion_cooking";
 // Share Boss Battle Statistics (src/boss_battle_telemetry.h): Off by default, independent of Online Play.
 inline constexpr char kShareBossBattleStatisticsKey[] = "share_boss_battle_statistics";
 // The controller chord that toggles Character Highlight for the player its controller drives (src/character_highlight_core.h).

@@ -177,6 +177,10 @@ bool HitWritesHp(const GuestRegs* regs) {
     return message > -1.0f && message < 1.0f;
 }
 
+int32_t HpFloor(const HostMemory& memory, uint64_t owner) {
+    return owner != 0 ? HeldHpFloor(memory.U32(owner + kOwnerStateOffset)) : 0;
+}
+
 // Lowers HP so the game's own, unchanged hit takes it to hp - amount * multiplier, or to the floor the game holds.
 void MultiplyHpLoss(const HostMemory& memory, uint64_t owner, uint64_t unit, UnitKind kind, int multiplier,
                     int32_t amount) {
@@ -184,7 +188,8 @@ void MultiplyHpLoss(const HostMemory& memory, uint64_t owner, uint64_t unit, Uni
         return;
     }
     const int32_t hp = memory.S32(unit + kUnitHpOffset);
-    const int32_t before_hit = MultipliedHpBeforeHit(multiplier, kind, hp, amount, g_kraken_trace.HpFloor(memory, owner));
+    const int32_t floor = HpFloor(memory, owner);
+    const int32_t before_hit = MultipliedHpBeforeHit(multiplier, kind, hp, amount, floor);
     if (before_hit != hp) {
         HostMemory::Store<int32_t>(unit + kUnitHpOffset, before_hit);
         runtime_cheat_used_party();
@@ -267,7 +272,7 @@ void GUEST_HOOK_ABI LethalCheckHook(GuestRegs* regs) {
     }
     const HostMemory memory;
     int32_t hit = MultipliedDamage(multiplier, ClassifyOwner(memory, regs->r15), amount);
-    const int32_t floor = g_kraken_trace.HpFloor(memory, regs->r15);
+    const int32_t floor = HpFloor(memory, regs->r15);
     const uint64_t unit = floor > 0 ? memory.U64(regs->r15 + kOwnerUnitOffset) : 0;
     if (unit != 0) {
         hit = DamageAboveFloor(hit, amount, memory.S32(unit + kUnitHpOffset), floor);

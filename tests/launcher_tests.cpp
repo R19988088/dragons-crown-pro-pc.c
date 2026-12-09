@@ -1349,6 +1349,40 @@ void TestVoiceLanguageSetting(const fs::path& base) {
     CHECK(!SupportsVoiceLanguage(nullptr));
 }
 
+// Advanced Camera: one default for the launcher and the game, the loader's reader, and invalid values fall back.
+void TestCameraSettings(const fs::path& base) {
+    const fs::path file = base / "camera" / "dcp.ini";
+    fs::remove_all(file.parent_path());
+    const DcpSettings::Values game;
+    std::string mode_default, zoom_default;
+    for (const ManagedSetting& setting : ManagedSettings()) {
+        if (setting.key == kCameraModeKey) mode_default = setting.default_value;
+        if (setting.key == kCameraZoomKey) zoom_default = setting.default_value;
+    }
+    CHECK(mode_default == advanced_camera_mode_key(game.camera_mode) && mode_default == "original");
+    CHECK(zoom_default == advanced_camera_zoom_key(game.camera_zoom) && zoom_default == "dynamic");
+    CHECK(IsValidSetting(kCameraModeKey, "follow_player") && IsValidSetting(kCameraModeKey, "stable") &&
+          !IsValidSetting(kCameraModeKey, "follow") && !IsValidSetting(kCameraModeKey, "Stable"));
+    CHECK(IsValidSetting(kCameraZoomKey, "85") && IsValidSetting(kCameraZoomKey, "dynamic") && !IsValidSetting(kCameraZoomKey, "60") &&
+          !IsValidSetting(kCameraZoomKey, "85%"));
+    CHECK(dcp_camera_mode(nullptr) == ADVANCED_CAMERA_ORIGINAL && dcp_camera_zoom(nullptr) == ADVANCED_CAMERA_ZOOM_DYNAMIC);
+    CHECK(dcp_camera_mode(file.string().c_str()) == ADVANCED_CAMERA_ORIGINAL &&
+          dcp_camera_zoom(file.string().c_str()) == ADVANCED_CAMERA_ZOOM_DYNAMIC);
+    WriteAll(file, "camera_mode = follow_player\ncamera_zoom = 125\n");
+    CHECK(dcp_camera_mode(file.string().c_str()) == ADVANCED_CAMERA_FOLLOW_PLAYER &&
+          dcp_camera_zoom(file.string().c_str()) == ADVANCED_CAMERA_ZOOM_125);
+    DcpSettings::Values read;
+    CHECK(DcpSettings::Read(file.string(), read) && read.camera_mode == ADVANCED_CAMERA_FOLLOW_PLAYER &&
+          read.camera_zoom == ADVANCED_CAMERA_ZOOM_125);
+    WriteAll(file, "camera_mode = sideways\ncamera_zoom = 300\n");
+    CHECK(dcp_camera_mode(file.string().c_str()) == ADVANCED_CAMERA_ORIGINAL &&
+          dcp_camera_zoom(file.string().c_str()) == ADVANCED_CAMERA_ZOOM_DYNAMIC);
+    DcpSettings::Values invalid;
+    CHECK(DcpSettings::Read(file.string(), invalid) && invalid.camera_mode == ADVANCED_CAMERA_ORIGINAL &&
+          invalid.camera_zoom == ADVANCED_CAMERA_ZOOM_DYNAMIC);
+    fs::remove_all(file.parent_path());
+}
+
 // Online play: managed keys with their defaults, the reader the game uses, validation, kept by Reset, and only the
 // builds whose network imports are verified (docs/ONLINE.md) offer it. The lobby and UPnP are not settings.
 void TestOnlineSettings(const fs::path& base) {
@@ -1442,6 +1476,16 @@ void TestOnlineSettings(const fs::path& base) {
     CHECK(SupportedBuilds().size() == 8);
 }
 
+// A number standing alone in the text; the digits of a version such as 1.7.0 do not count.
+bool NumberToken(const std::string& text, const std::string& number) {
+    const auto joins = [](char c) { return std::isdigit(static_cast<unsigned char>(c)) || c == '.'; };
+    for (size_t at = text.find(number); at != std::string::npos; at = text.find(number, at + 1)) {
+        const bool before = at > 0 && joins(text[at - 1]), after = at + number.size() < text.size() && joins(text[at + number.size()]);
+        if (!before && !after) return true;
+    }
+    return false;
+}
+
 // Each friend's line under the name: presence, then the platform and port version that friend's own client advertised,
 // kept per account; "Incompatible" only for a room of another online protocol, never a protocol number.
 void TestFriendStatus(const std::string& page) {
@@ -1482,7 +1526,7 @@ void TestFriendStatus(const std::string& page) {
         for (const char* hidden : {"rotocol", "unknown", "missing", "PlayStation", "Incompatible", "("}) {
             CHECK(text.find(hidden) == std::string::npos);
         }
-        CHECK(text.find(std::to_string(other)) == std::string::npos && text.find(player.account) == std::string::npos);
+        CHECK(!NumberToken(text, std::to_string(other)) && text.find(player.account) == std::string::npos);
     }
 
     // Same Online name, different accounts; then a rename: the metadata follows the account, never the name.
@@ -11080,6 +11124,23 @@ void TestEuropeBuild(const fs::path& base) {
     };
     CHECK(report(kEu.eboot_sha256) == &kEu);
     CHECK(report("7362f2e73396a188e18b64fb7aa7cd762f87e70ee0e71a13d727d95b0ab20796") == nullptr);
+
+    const std::string variant_raw = "231ec4257872b65f3659f568bd19af466276f14626f8322dc1ef4d33a68d1539";
+    const std::string variant_canonical = "3881ffacb94bccd993caf3d142c83839f97bb762958903f6e0deaf7aa4c0a294";
+    CHECK(kEu.eboot_canonical_sha256 != nullptr && variant_canonical == kEu.eboot_canonical_sha256);
+    CHECK(variant_raw != kEu.eboot_sha256 && variant_canonical != kEu.eboot_sha256);
+    const auto canonical_report = [&](const std::string& sha, const std::string& canonical) {
+        WriteAll(image / "image.json", "{\n  \"title_id\": \"CUSA10487\",\n  \"eboot_sha256\": \"" + sha +
+                                           "\",\n  \"eboot_canonical_sha256\": \"" + canonical +
+                                           "\",\n  \"app_ver\": \"01.00\"\n}");
+        return BuildOfImageDir(image.string().c_str());
+    };
+    CHECK(canonical_report(variant_raw, variant_canonical) == &kEu);
+    CHECK(canonical_report(variant_raw, std::string(64, '0')) == nullptr);
+    CHECK(canonical_report(variant_raw, "") == nullptr);
+    for (const GameBuild& build : SupportedBuilds()) {
+        CHECK(&build == &kEu || !build.eboot_canonical_sha256 || variant_canonical != build.eboot_canonical_sha256);
+    }
     fs::remove_all(image);
 
     using namespace cpk_test;
@@ -13125,6 +13186,7 @@ int main(int argc, char** argv) {
     TestCheatSettings(base);
     TestOnlineCheatLockout(base);
     TestVoiceLanguageSetting(base);
+    TestCameraSettings(base);
     TestOnlineSettings(base);
     InGroup("online-page", TestOnlinePage);
     TestConnectionTestGate(base);

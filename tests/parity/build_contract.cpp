@@ -12,7 +12,10 @@
 #include <set>
 #include <sstream>
 #include <string_view>
+#include <vector>
 
+#include "advanced_camera.h"
+#include "ai_cooking.h"
 #include "appearance_hooks.h"
 #include "boss_battle.h"
 #include "boss_battle_online.h"
@@ -34,6 +37,7 @@
 #include "hydeland_town.h"
 #include "item_attack_cap.h"
 #include "kraken_fix.h"
+#include "party_pass_guard.h"
 #include "latin_glyphs.h"
 #include "lzcnt_compat.h"
 #include "menu_buttons.h"
@@ -161,6 +165,7 @@ Subject MakeSubject(const GameBuild& build, const GameBuild& layout, uint64_t sh
     fixture_boss_battle(fx, key.c_str(), TextChangedSite(fx));
     fixture_item_attack_cap(fx, key.c_str());
     fixture_kraken(fx, key.c_str());
+    fixture_party_pass_guard(fx, key.c_str());
     fixture_native_frames(fx, key.c_str());
     fixture_skip_intro(fx, key.c_str());
     fixture_skip_offers(fx, key.c_str());
@@ -238,6 +243,18 @@ bool Ultrawide(Run& run) {
     return ultrawide_hooks_install_located(run.image, run.size, run.entry, &located.ultrawide_sites, run.stubs,
                                            ultrawide_hooks_stub_bytes(), 1.3125, detail, sizeof(detail)) == 1 &&
            dcp_apply_true_ultrawide(run.image, run.size, slots, loads, DCP_ORTHO_LOADS, 1.3125, error, sizeof(error)) == 1;
+}
+
+// The camera view and frame commit hooks are True Ultrawide's; Advanced Camera adds the pointer draw.
+bool AdvancedCamera(Run& run) {
+    if (!run.game || !run.game->true_ultrawide) return false;
+    DcpExecRange range;
+    const DcpImageView view = run.View(range);
+    uint32_t site = 0;
+    char failure[192];
+    return dcp_resolve_camera_pointer(run.game, &view, &site, failure, sizeof(failure)) == 1 &&
+           advanced_camera_pointer_install(run.image, run.size, run.entry, site, run.stubs,
+                                           advanced_camera_pointer_stub_bytes()) == 1;
 }
 
 bool Lzcnt(Run& run) {
@@ -409,6 +426,10 @@ bool Kraken(Run& run) {
     return kraken_fix_install(run.image, run.size, run.entry, run.key, run.stubs, kraken_fix_stub_bytes()) == 1;
 }
 
+bool PartyPassGuard(Run& run) {
+    return party_pass_guard_install(run.image, run.size, run.entry, run.key, run.stubs, party_pass_guard_stub_bytes()) == 1;
+}
+
 bool Combat(Run& run) {
     return combat_hook_install(run.image, run.size, run.entry, run.key, run.stubs, combat_hook_stub_bytes()) == 1;
 }
@@ -519,6 +540,7 @@ const std::vector<Feature>& Features() {
     static const std::vector<Feature> features = {
         {"Render resolution and 4K", Resolution, ResolutionPath, kNone},
         {"True Ultrawide", Ultrawide, CheatPath, kParts},
+        {"Advanced Camera", AdvancedCamera, Shared, kNone},
         {"LZCNT compatibility", Lzcnt, [](const GameBuild& b) { return RecordPath(lzcnt_builds, b); }, kAnyImage},
         {"Cheats", Cheats, CheatPath, kIndependent},
         {"Voice Language", Voice, Shared, kParts},
@@ -540,6 +562,7 @@ const std::vector<Feature>& Features() {
         {"Endgame unlocks", Endgame, TableOrSignature, kNone},
         {"Kraken fix", Kraken,
          [](const GameBuild& b) { return fixture_lists_kraken(BuildKey(b).c_str()) == 1 ? Path::kStatic : Path::kSignature; }, kNone},
+        {"Party pass guard", PartyPassGuard, Shared, kNone},
         {"Native frames", NativeFrames,
          [](const GameBuild& b) { return fixture_lists_native_frames(BuildKey(b).c_str()) == 1 ? Path::kStatic : Path::kSignature; }, kNone},
         {"Combat Statistics", Combat,
@@ -652,7 +675,7 @@ void CheckTogether(const Subject& subject, bool online) {
         const Feature& feature = Features()[i];
         const std::string_view name = feature.name;
         if (feature.expect(*subject.build) == Path::kNotNeeded || name == "Menu Buttons (Japanese)") continue;
-        const bool online_only = name == "Party hooks" || name == "Early Story Online" || name == "Boss Battle Online" ||
+        const bool online_only = name == "Party hooks" || name == "Party pass guard" || name == "Early Story Online" || name == "Boss Battle Online" ||
                                  name == "Quick Chat" || name == "Online System type" || name == "Character stat hooks";
         if (name == "Early Story Online" || (online ? name == "Cheats" || name == "Boss Battle" : online_only)) continue;
         g_feature = feature.name;
@@ -732,6 +755,7 @@ constexpr LauncherBuildUse kLauncherBuildUses[] = {
     {"CheatsAvailable(build_)", true},
     {"UnlockGalleryAvailable(build_)", true},
     {"BossBattleAvailable(build_)", true},
+    {"AiCompanionCookingAvailable(build_)", true},
     {"xbox_available_ = build_ && XboxPromptsAvailable(paths_.app0, *build_, XboxPromptsPatch());", true},
     {"if (build_ && !xbox_available_) {"},
     {"const bool xbox_allowed = !build_ || xbox_available_;"},
@@ -821,6 +845,8 @@ struct Installer {
     const char* feature;
 };
 constexpr Installer kInstallers[] = {
+    {"advanced_camera_pointer_install", "Advanced Camera"},
+    {"ai_cooking_install", nullptr},                 // located and verified against the camp code (CheckAiCooking)
     {"appearance_hooks_install", "Appearance Editor hooks"},
     {"boss_battle_install", "Boss Battle"},
     {"character_override_hooks_install", "Character stat hooks"},
@@ -843,6 +869,7 @@ constexpr Installer kInstallers[] = {
     {"menu_buttons_install", "Menu Buttons (Western)"},
     {"native_frames_install", "Native frames"},
     {"party_hook_install_located", "Party hooks"},
+    {"party_pass_guard_install", "Party pass guard"},
     {"runtime_cheat_hooks_install", "Cheats"},
     {"runtime_cheat_hooks_install_located", "Cheats"},
     {"runtime_log_install_cleanup", nullptr},
@@ -853,6 +880,8 @@ constexpr Installer kInstallers[] = {
     {"touch_absolute_install", "Touchscreen mode"},
     {"ultrawide_hooks_install", "True Ultrawide"},
     {"ultrawide_hooks_install_located", "True Ultrawide"},
+    {"ultrawide_hooks_install_world", "True Ultrawide"},
+    {"ultrawide_hooks_install_world_located", "True Ultrawide"},
     {"voice_hooks_install", "Voice Language"},
 };
 
@@ -893,6 +922,25 @@ void CheckBuildTables() {
         if (found.empty()) continue;
         const bool complete = found == all || found == tabled || found == records || (name == "startup_save_hook.c" && found == startup);
         Check(complete, name + " lists every build, or every build that has tables");
+    }
+}
+
+// AI Companion Cooking is offered on every supported build. Its sites are pinned for the builds whose executables were
+// read and searched for the others, and an image without the verified camp code is refused, whatever the build.
+void CheckAiCooking() {
+    g_scope = "contract";
+    const std::set<std::string> read = {"CUSA10454-1.00", "CUSA10454-1.01", "CUSA07001-1.00",
+                                        "CUSA07001-1.02", "CUSA07001-1.03", "CUSA10209-1.00"};
+    std::vector<uint8_t> blank(0x100000, 0xcc);
+    for (const GameBuild& build : SupportedBuilds()) {
+        const std::string key = BuildKey(build);
+        const bool listed = ai_cooking_stub_bytes(key.c_str()) != 0;
+        Check(listed && build.ai_companion_cooking, key + " offers AI Companion Cooking and the loader reserves its hooks");
+        Check((ai_cooking_build_known(key.c_str()) != 0) == (read.count(key) != 0),
+              key + " has pinned camp sites exactly when its executable was read");
+        AiCookSites sites;
+        Check(ai_cooking_locate(blank.data(), blank.size(), key.c_str(), &sites) != nullptr,
+              key + " refuses an image without the verified camp code");
     }
 }
 
@@ -976,6 +1024,7 @@ ContractResult RunBuildContract() {
     CheckRegistration();
     CheckLauncherBuildUses();
     CheckBuildTables();
+    CheckAiCooking();
     ListDifferences();
     for (const Feature& feature : Features()) g_result.features.push_back(feature.name);
     for (const GameBuild& build : SupportedBuilds()) {

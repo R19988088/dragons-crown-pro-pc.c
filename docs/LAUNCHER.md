@@ -182,6 +182,22 @@ as USA 1.00's, and the title tells them apart. The hash covers the whole `eboot.
 wrapper included, so a copy of the same game re-wrapped by a dump or packaging tool has another hash and is diagnosed as an
 unknown executable.
 
+APP_VER 01.00 with VERSION 01.03 is the metadata of this build, not of an outdated copy, and no update exists for it. A
+copy whose `param.sfo` matches but whose `eboot.bin` matches neither accepted identity is refused with "<build> was
+recognized, but this executable variant is not supported yet".
+
+DCP-ESFYPQ (extracted folder, 22267211-byte decrypted ELF, canonical SHA-256
+`3881ffacb94bccd993caf3d142c83839f97bb762958903f6e0deaf7aa4c0a294`) is registered as a second accepted Europe 1.03
+executable, matched by canonical fingerprint, and the user-facing build stays Europe 1.03. The registered file's canonical
+SHA-256 has never been computed, so the two are not claimed identical. The evidence is the reporter's scan: all 85 sites
+the repository pins for Europe match at the same offsets, 7 more Voice Language sites were located, every feature group
+mapped without ambiguity and the Cheats, Voice Language and True Ultrawide validators accepted. A log cannot prove the
+executable, so the install still checks the real file: SELF/ELF structure, segment layout and dynamic metadata for the
+canonical hash, then the bundled modules and archives, and the loader's own locators at run time. A feature whose
+sites do not verify stays unavailable and the others are unaffected; Japanese Menu Buttons did not resolve in the scan
+and is optional. Startup logs record the canonical SHA-256, and the unsupported-build block lists per-segment SHA-256
+values.
+
 **Update archives.** A finished update is its base plus the update. An archive (`.CPK`) that the update holds and that
 lacks some entries of the base's archive at the same path is composed, not swapped: the staged game gets a copy of the
 base's archive with every entry of the update's laid over it (the USA 1.01 regional archive keeps the base's language
@@ -195,12 +211,14 @@ only read, and a failed step leaves the active build as it was.
 | Menu & Subtitles | 5 Western | 5 Western | Japanese, English (port) | Chinese, Korean, English (port) | Chinese, Korean, English (port) | 5 Western |
 | Render resolution, Aspect Ratio | yes | yes (sites found by signature) | yes | yes | yes (sites found by signature) | yes (sites found by signature) |
 | True Ultrawide | yes | yes (found by signature) | yes (found by signature) | yes (found by signature) | yes (found by signature) | yes (found by signature) |
+| Advanced Camera | yes (pointer draw found by signature) | yes (pointer draw found by signature) | yes (found by signature) | yes (found by signature) | yes (found by signature) | yes (found by signature) |
 | Story and Tutorial Skip Offers | yes | yes (found by signature) | yes | yes | yes (found by signature) | yes (found by signature) |
 | Online Play, System type | yes | yes (found by signature) | yes | yes | yes (found by signature) | yes (found by signature) |
 | Processors without LZCNT | yes | yes (found by signature) | yes | yes | yes (found by signature) | yes (found by signature) |
 | Cheats | yes | yes (found by signature) | yes (found by signature) | yes (found by signature) | yes (found by signature) | yes (found by signature) |
 | Voice Language | yes (found by signature) | yes (found by signature) | yes (found by signature) | yes (found by signature) | yes (found by signature) | yes (found by signature) |
 | Boss Battle | yes | yes | yes | yes | yes (found by signature) | yes (found by signature) |
+| AI Companion Cooking | yes (camp code checked at startup) | yes (camp code checked at startup) | yes (camp code checked at startup) | yes (camp code checked at startup) | yes (found by signature) | yes (found by signature) |
 | Kraken crash fix, item attack cap kept on load | yes | yes | yes | yes | yes (found by signature) | yes (found by signature) |
 | Skip Intro, Unlock Gallery, Japanese Menu Buttons, endgame unlocks | yes | yes | yes | yes | yes (found by signature) | yes (found by signature) |
 | Xbox prompts | yes | yes, when its archives hold the patch's files | yes, in `DRACRO.CPK` | yes, in `DRACRO.CPK` | yes, in `DRACRO.CPK`, when it holds the patch's file | yes, when its archives hold the patch's files |
@@ -330,23 +348,26 @@ For standalone installs, use the existing paths in [Folders and defaults](#folde
 
 ### Release rollout
 
-- **Windows v1.6.1 bridge.** Package with `tools\package-release.ps1` (or `tools\package.ps1` for Windows alone).
-  Use the usual ZIP name and checksum. The v1.6.0 and v0.7.0–v1.5.1 updaters reject every JSON file during extraction.
-  The bridge ZIP omits the manifest and upgrades the launcher and helper to accept the exact root manifest.
-- **Later Windows release.** Pass `-RecompLauncherManifest` to the same packaging command to include the file next to
-  `dragons_crown_pro.exe` in the ZIP's release folder. The checker requires a byte-for-byte match. The built-in updater
-  uses GitHub's latest release, so users who skipped the bridge must manually extract the latest ZIP over their
-  standalone installation with the launcher closed. Include this instruction in the later release notes.
+- **Windows v1.6.1 bridge (completed).** The v0.7.0 through v1.6.0 updaters reject every JSON file during
+  extraction, so the v1.6.1 ZIP omitted the manifest and upgraded the updater to accept the exact root manifest.
+- **Windows v1.7.0 onward.** `tools\package-release.ps1` (or `tools\package.ps1` for Windows alone) always places
+  `recomplauncher.json` next to `dragons_crown_pro.exe` in the ZIP's release folder, and the checker requires a
+  byte-for-byte match with the repository copy. No flag is needed. `-OmitRecompLauncherManifest` rebuilds the legacy
+  bridge layout only. The v1.6.1 updater installs the manifest like any root file and keeps saves, settings, game
+  files, Character Integrity data, trophies and logs.
+- **Updating from v1.6.0 or earlier.** Those updaters refuse the v1.7.0 ZIP before changing anything. Close the
+  launcher, then extract the latest ZIP over the standalone installation once; later updates work normally. Nothing
+  needs reinstalling.
 - **Linux v1.6.1 onward.** The AppImage contains the manifest at its root. Standalone updates replace the AppImage
-  as one file. RecompLauncher reads the embedded manifest, unpacks the AppImage and starts `AppRun`.
+  as one file, and RecompLauncher rebinds the `.AppImage` program entry to the versioned file name. RecompLauncher reads the embedded manifest, unpacks the AppImage and starts `AppRun`.
 
 Before packaging, download the [official schema](https://recomplauncher.com/schema/recomplauncher.json) to
 `cache/recomplauncher/recomplauncher.schema.json`, or set `DCP_RECOMPLAUNCHER_SCHEMA` to its absolute path. With Python
 available (no extra packages), run
 `tools\test.ps1 -RecompLauncher` on Windows and `bash tools/build.sh --recomplauncher` on Linux from configured
 Ninja builds. Point at an isolated build with `-RecompLauncherBuildDir` on Windows or
-`DCP_RECOMPLAUNCHER_BUILD_DIR` on Linux. After a manifest-enabled release, check which release RecompLauncher finds
-on [its submission page](https://recomplauncher.com/submit).
+`DCP_RECOMPLAUNCHER_BUILD_DIR` on Linux. RecompLauncher reads the manifest from inside the release files, not from the repository or a separate asset. After
+publishing, check which release it finds on [its submission page](https://recomplauncher.com/submit).
 
 ## Home
 
@@ -427,10 +448,12 @@ network Home shows the last known downloads and dashes for the rest; PLAY works 
 |---|---|---|
 | Display | Display mode (also F11), VSync | at once |
 | Display | Aspect Ratio (also saves the window width that goes with it), True Ultrawide | saved now, applies at the next start; shown only for builds that support them |
+| Display | Camera Mode, Camera Zoom | at once; shown when Advanced Camera's hooks are installed |
 | Graphics | Presentation, Upscaling (FSR 1), Sharpening, Sharpening strength, Anti-aliasing | at once |
 | Graphics | Renderer, Render resolution (builds that support it), Texture filtering | saved now, applies at the next start |
 | Gameplay | Frame rate in title, Render resolution in title, Frame counter | at once |
 | Gameplay | Enable Boss Battle (builds that support it; the host's side of Boss Battle Online) | the next time the Inn menu opens |
+| Gameplay | AI Companion Cooking | at once |
 | Gameplay | Share Boss Battle Statistics (launcher only) | the next game start |
 | Gameplay | Skip Intro, Voice Language (builds and game folders that offer it), Frame rate, Story Skip Offer, Tutorial Skip Offer, Unlock Gallery, Unlock Labyrinth of Chaos, Unlock Ultimate + Tower of Mirages | saved now, applies at the next start |
 | Online (Online Play on) | your Online name and friend code (copy with A or Enter), the Connection test, your friends and their status | read only; the test runs on request |
@@ -489,6 +512,7 @@ use the same defaults).
 | `story_skip_offer`, `tutorial_skip_offer` | 1, 0 | 0 | at game start |
 | `unlock_gallery` | 1, 0 | 0 | at game start |
 | `enable_boss_battle` | 1, 0 | 0 | at game start; F1 changes it the next time the Inn menu opens |
+| `ai_companion_cooking` | 1, 0 | 0 | at game start; F1 changes it at once |
 | `unlock_labyrinth`, `unlock_ultimate_tower` | 1, 0 | 0 | at game start |
 | `allow_overlay_programs` | 1, 0 | 0 | at Play (Windows only) |
 | `cheat_infinite_health`, `_ally_health`, `_mana`, `_ally_mana`, `_lives`, `_durability`, `_ally_durability`, `_arrows`, `_skill_points`, `_skill_uses`, `_gold` | 1, 0 | 0 | at game start (F10 changes the session only) |
@@ -539,6 +563,18 @@ vertex descriptor validation and the 10% stick dead zone are not exposed.
   changes nothing. Off gives back the Aspect Ratio's own picture exactly. It is available on
   every supported build; on CUSA10454 1.01, CUSA10209 1.02 and CUSA10487 1.03 its sites are found by signature, and if any of them does
   not resolve the feature stays off and the log says which.
+- **Camera Mode**: Original (Default), Stable or Follow Player (`camera_mode=original`, `stable` or `follow_player`).
+  Original keeps the game's camera. Stable smooths the small camera movements and zoom changes the game makes as
+  characters and the pointer move. Follow Player keeps the camera on the character this PC controls, also online as
+  host or client, each player with their own choice; with several players on one PC the screen stays shared, and when
+  your character is down or not in play the game's camera shows. **Camera Zoom**: Dynamic (Default), 50%, 75%, 85%, 100%
+  or 125% (`camera_zoom=dynamic`, `50`, `75`, `85`, `100` or `125`). Dynamic keeps the game's automatic zoom; a
+  percentage fixes the world's size against the game's single-player view of the area, lower showing more of the stage
+  and 125% closer. The two combine freely. Scripted scenes, boss introductions and one-screen places (the Inn, the guilds,
+  the shop) keep the game's own camera, and the view never goes past the stage's ends: small rooms hold it closer. The
+  HUD, menus and the port's overlays keep their size. Both are presentation only: the game's camera, movement limits and
+  online messages do not change. A missing or unknown value is the default. The Options menu (F1) changes both at once.
+  See docs/GRAPHICS.md for how it works and its limits.
 - **Monitor**: `Display N`, the primary display first, then SDL's order; the same list creates the game window.
 - **Renderer**: Auto (Recommended, the default), Vulkan 1.3, Vulkan 1.2 (Experimental), Vulkan 1.1 (Experimental),
   OpenGL (Experimental) or, on Windows, Direct3D 11 (Experimental). Auto takes the highest Vulkan level the selected card
@@ -608,6 +644,13 @@ projection 6 sites, horizontal x1.3125, vertical unchanged; fill hooks installed
 map and fade hooks installed`, or the reason it is
 off: not requested, a shape not wider than 16:9, a build whose sites are not verified, or a site that does not match (the
 game then starts with the plain Aspect Ratio picture).
+
+**Advanced Camera** logs one line at start, for example `DCP: Advanced Camera available (CUSA10454 1.00 USA): camera view
+and frame commit hooks installed; pointer draw hook installed; camera controller found; camera mode Stable, camera zoom
+75%`, sharing True Ultrawide's hooks when that is on, or why it is unavailable (the game's camera is then used). While
+playing it logs each settings change (`Advanced Camera: camera mode Follow Player, camera zoom Dynamic`) and, at most
+every 10 seconds each, when it hands the view to the game and back (`Advanced Camera: original camera shown (scripted
+camera)`, `Advanced Camera: active`).
 
 **Anti-aliasing** is SMAA 1x (tlg_pc's host pass, MIT): a post-process on the finished picture at the game's render
 resolution, before FSR 1 and sharpening. **Texture filtering** forces 2x to 16x anisotropic filtering on the game's
@@ -887,6 +930,11 @@ nothing). The frame rate is on the Gameplay page. There is no Performance page. 
   Online): a guest with a compatible version joins the host's Boss Battle room whatever its own setting, follows the
   host for that session and does not get the row afterwards. The F1 Options menu changes it the next time the
   Inn menu opens.
+- **AI Companion Cooking** (Gameplay page, after Unlock Ultimate + Tower of Mirages): Off by
+  default (`ai_companion_cooking`). On, AI companions at an offline cooking camp cook through their own cursors: they
+  pick ingredients, cook, stir, take dishes out and serve the party, and the game itself scores, feeds and buffs. Every
+  camp with companions has exactly one Gourmet Cook that goes for the best dishes the table offers (details in
+  `docs/AI_COOKING.md`). A camp where a companion served food counts as assisted for Combat Statistics and Boss Battle results.
 - **Unlock Labyrinth of Chaos** and **Unlock Ultimate + Tower of Mirages** (Gameplay page, after Enable Boss Battle):
   two independent options, Off by default (`unlock_labyrinth`, `unlock_ultimate_tower`; `DCP_UNLOCK_LABYRINTH` and
   `DCP_UNLOCK_ULTIMATE_TOWER` override them). Neither does anything until the character's own story has opened the
