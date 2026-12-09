@@ -1720,6 +1720,20 @@ Searching...	正在搜索……
 Percentage of stages played with each class	各职业游玩关卡的占比
 Percentage of characters created for each class	各职业创建角色的占比
 MOST CREATED CLASSES	创建角色最多的职业
-Most Played Bosses	最常玩的首领)ZH";
+Most Played Bosses	最常玩的首领
+Camera Mode	镜头模式
+Camera Zoom	镜头缩放
+Original (Default)	原始（默认）
+Stable	稳定
+Follow Player	跟随玩家
+Dynamic (Default)	动态（默认）
+Original keeps the game's camera. Stable smooths small camera movements and zoom changes. Follow Player keeps the camera on your character, also online; with several players on this PC the screen stays shared. Scripted scenes keep their own camera.	原始保持游戏自带的镜头。稳定会平滑小幅的镜头移动和缩放变化。跟随玩家让镜头始终对准你的角色，联机时同样有效；同一台 PC 上有多个玩家时画面仍然共享。剧情演出场景保留各自的镜头。
+Original keeps the game's camera. Stable smooths small camera movements and zoom changes. Follow Player keeps the camera on your character, also online; with several players on this PC the screen stays shared. Scripted scenes keep their own camera. Also in the in-game Options menu (F1).	原始保持游戏自带的镜头。稳定会平滑小幅的镜头移动和缩放变化。跟随玩家让镜头始终对准你的角色，联机时同样有效；同一台 PC 上有多个玩家时画面仍然共享。剧情演出场景保留各自的镜头。也可在游戏内选项菜单（F1）中设置。
+Dynamic keeps the game's automatic zoom. A percentage fixes the world's size against the game's single-player view: lower values show more of the stage, higher values show characters larger. Small rooms and the stage's edges can hold the view closer. The HUD does not change.	动态保持游戏的自动缩放。百分比按游戏的单人视角固定世界的大小：数值越低显示越多关卡场景，数值越高角色显示得越大。狭小的房间和关卡边缘可能让视角更靠近。HUD 不变。
+Dynamic keeps the game's automatic zoom. A percentage fixes the world's size against the game's single-player view: lower values show more of the stage, higher values show characters larger. Small rooms and the stage's edges can hold the view closer. The HUD does not change. Also in the in-game Options menu (F1).	动态保持游戏的自动缩放。百分比按游戏的单人视角固定世界的大小：数值越低显示越多关卡场景，数值越高角色显示得越大。狭小的房间和关卡边缘可能让视角更靠近。HUD 不变。也可在游戏内选项菜单（F1）中设置。
+was recognized, but this executable variant is not supported yet.	已被识别，但此可执行文件变体尚不受支持。
+AI Companion Cooking	AI 同伴烹饪
+Allow AI-controlled companions to prepare and serve food during cooking camps.	允许由 AI 控制的同伴在烹饪营地中准备并端上食物。
+Not available for this build yet: its cooking camp has not been checked.	此版本尚不可用：尚未检查它的烹饪营地。)ZH";
 
 } // namespace dcp::localization
